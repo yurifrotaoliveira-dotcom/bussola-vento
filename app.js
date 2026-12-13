@@ -154,7 +154,7 @@ function dm(v, pos, neg, w) {
 function trueHeading() { return magHeading == null ? null : norm(magHeading + decl); }
 function renderSheet() {
   if (!focus) return;
-  renderSun();
+  renderSun(); renderSeason();
   $('coords').textContent = `${dm(focus.lat, 'N', 'S', 2)}  ${dm(focus.lon, 'L', 'O', 3)}`;
   $('place').textContent = focus.mine ? `Você está aqui${me && me.acc ? ` (±${Math.round(me.acc)} m)` : ''}` : 'Ponto escolhido no mapa · toque na seta para voltar a você';
   if (!point) return;
@@ -345,12 +345,23 @@ $('tSlider').addEventListener('input', e => { tMin = +e.target.value; renderSun(
 $('dPrev').addEventListener('click', () => { dayOff--; renderSun(); });
 $('dNext').addEventListener('click', () => { dayOff++; renderSun(); });
 $('dDay').addEventListener('click', () => { dayOff = 0; tMin = null; renderSun(); });
+$('dDate').addEventListener('change', e => {
+  const v = e.target.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+  const [y, mo, d] = v.split('-').map(Number), t = new Date(); t.setHours(0, 0, 0, 0);
+  dayOff = Math.round((new Date(y, mo - 1, d) - t) / 864e5); renderSun();
+});
+$('mList').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const t = new Date(); t.setHours(0, 0, 0, 0); const d = new Date(+b.dataset.t); d.setHours(0, 0, 0, 0); dayOff = Math.round((d - t) / 864e5); tMin = null; renderSun(); $('sheet').querySelector('#full').scrollTop = 0; });
 function renderSun() {
-  if (mode !== 'sun' || !focus) return;
+  if (!focus) return;
+  renderSeason();
+  if (mode !== 'sun') return;
   const di = dayInfo(focus.lat, focus.lon), m = tMin == null ? nowMin() : tMin;
   $('tSlider').value = m; $('tLab').textContent = hm(m);
   const ds = dayStart();
-  $('dDay').textContent = dayOff === 0 ? 'hoje' : ds.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' });
+  $('dDay').textContent = dayOff === 0 ? 'hoje' : 'voltar a hoje';
+  const iso = `${ds.getFullYear()}-${String(ds.getMonth() + 1).padStart(2, '0')}-${String(ds.getDate()).padStart(2, '0')}`;
+  if ($('dDate').value !== iso) $('dDate').value = iso;
+  renderMarcos(ds.getFullYear());
   $('sRise').textContent = di.rise ? hm(di.rise.m) : '—';
   $('sRiseDir').textContent = di.rise ? `${p16(di.rise.az)} ${Math.round(di.rise.az)}°` : 'não nasce';
   $('sSet').textContent = di.set ? hm(di.set.m) : '—';
@@ -369,6 +380,79 @@ function renderSun() {
   } else $('sRel').textContent = focus.mine ? '' : 'Ponto escolhido no mapa.';
   sunKey = '';
 }
+
+/* ---------- estações ---------- */
+function eclLon(t) {                 // longitude aparente do sol (Meeus, baixa precisão ~0,01°)
+  const T = (t / 864e5 + 2440587.5 - 2451545.0 + 69 / 86400) / 36525;
+  const L0 = 280.46646 + 36000.76983 * T + 0.0003032 * T * T;
+  const M = RAD * (357.52911 + 35999.05029 * T - 0.0001537 * T * T);
+  const C = (1.914602 - 0.004817 * T) * Math.sin(M) + (0.019993 - 0.000101 * T) * Math.sin(2 * M) + 0.000289 * Math.sin(3 * M);
+  const om = RAD * (125.04 - 1934.136 * T);
+  return norm(L0 + C - 0.00569 - 0.00478 * Math.sin(om));
+}
+const evCache = {};
+function yearEvents(y) {            // instantes em que o sol cruza 0°, 90°, 180°, 270°
+  if (evCache[y]) return evCache[y];
+  const out = [];
+  for (const [k, mo] of [[0, 2], [90, 5], [180, 8], [270, 11]]) {
+    let a = Date.UTC(y, mo, 10), b = Date.UTC(y, mo, 30);
+    const g = t => ((eclLon(t) - k + 540) % 360) - 180;
+    for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (g(m) < 0) a = m; else b = m; }
+    out.push({ k, t: (a + b) / 2 });
+  }
+  return evCache[y] = out;
+}
+function seasonAt(date, lat) {
+  const y = date.getFullYear(), t = date.valueOf();
+  const all = [...yearEvents(y - 1), ...yearEvents(y), ...yearEvents(y + 1)];
+  let i = all.length - 1; while (i > 0 && all[i].t > t) i--;
+  const cur = all[i], next = all[i + 1];
+  const south = lat < 0;
+  const nameN = { 0: 'Primavera', 90: 'Verão', 180: 'Outono', 270: 'Inverno' }, nameS = { 0: 'Outono', 90: 'Inverno', 180: 'Primavera', 270: 'Verão' };
+  return { name: (south ? nameS : nameN)[cur.k], start: new Date(cur.t), end: new Date(next.t), south };
+}
+const dmy = d => d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' });
+function renderSeason() {
+  if (!focus) return;
+  const ref = mode === 'sun' ? new Date(dayStart().valueOf() + 12 * 3600e3) : new Date();
+  const s = seasonAt(ref, focus.lat);
+  const left = Math.ceil((s.end - ref) / 864e5);
+  if (!$('seasonList').hidden) renderSeasonList(ref, focus.lat);
+  $('season').textContent = `${s.name} no Hemisfério ${s.south ? 'Sul' : 'Norte'} · de ${dmy(s.start)} a ${dmy(s.end)} (${left === 1 ? 'falta 1 dia' : `faltam ${left} dias`})`;
+}
+$('season').addEventListener('click', () => { const l = $('seasonList'); l.hidden = !l.hidden; $('season').setAttribute('aria-expanded', !l.hidden); renderSeason(); });
+function renderSeasonList(ref, lat) {
+  const y = ref.getFullYear(), south = lat < 0;
+  const ev = [...yearEvents(y - 1), ...yearEvents(y), ...yearEvents(y + 1)];
+  const nameS = { 0: 'Outono', 90: 'Inverno', 180: 'Primavera', 270: 'Verão' }, nameN = { 0: 'Primavera', 90: 'Verão', 180: 'Outono', 270: 'Inverno' };
+  // as 4 estações que começam no ano de referência, mais a que está em curso no início dele
+  const rows = [];
+  for (let i = 0; i < ev.length - 1; i++) {
+    const a = ev[i], b = ev[i + 1], ya = new Date(a.t).getFullYear(), yb = new Date(b.t).getFullYear();
+    if (ya === y || (ya === y - 1 && yb === y)) rows.push({ n: (south ? nameS : nameN)[a.k], a: new Date(a.t), b: new Date(b.t) });
+  }
+  const full = d => d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' });
+  $('seasonList').innerHTML = rows.map(r => { const now = ref >= r.a && ref < r.b; return `<b class="${now ? 'now' : ''}">${r.n}</b><span>${full(r.a)} até ${full(r.b)}${now ? ' · agora' : ''}</span>`; }).join('');
+}
+let marcosYear = null;
+function renderMarcos(y) {
+  if (!focus) return;
+  const key = y + ',' + focus.lat.toFixed(2);
+  if (marcosYear === key) return; marcosYear = key;
+  $('mYear').textContent = y;
+  const south = focus.lat < 0;
+  const names = { 0: 'Equinócio de março', 90: 'Solstício de junho', 180: 'Equinócio de setembro', 270: 'Solstício de dezembro' };
+  const startsS = { 0: 'outono', 90: 'inverno', 180: 'primavera', 270: 'verão' }, startsN = { 0: 'primavera', 90: 'verão', 180: 'outono', 270: 'inverno' };
+  $('mList').innerHTML = yearEvents(y).map(ev => {
+    const d = new Date(ev.t), save = dayOff;
+    const t = new Date(); t.setHours(0, 0, 0, 0); const dd = new Date(d); dd.setHours(0, 0, 0, 0);
+    dayOff = Math.round((dd - t) / 864e5); const di = dayInfo(focus.lat, focus.lon); dayOff = save;
+    const len = di.rise && di.set ? di.set.m - di.rise.m : null;
+    const extra = ev.k === 0 || ev.k === 180 ? 'dia e noite quase iguais' : (len != null ? `dia de ${Math.floor(len / 60)}h${String(Math.round(len % 60)).padStart(2, '0')}` : '');
+    return `<button data-t="${ev.t}"><b>${names[ev.k]}</b><b class="r">${d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</b><span>Começa o ${(south ? startsS : startsN)[ev.k]} · ${extra}</span><span class="r">nasce ${di.rise ? `${p16(di.rise.az)} ${Math.round(di.rise.az)}°` : '—'}</span></button>`;
+  }).join('') + '<span style="display:block;font-size:12px;margin-top:6px">Toque num evento para ver o sol nesse dia.</span>';
+}
+
 let sunKey = '';
 function ringSvg(c, R, P, fill) {
   const f = n => n.toFixed(1);
@@ -419,6 +503,13 @@ function drawSun() {
     const bx = Math.min(W - tw / 2 - 6, Math.max(tw / 2 + 6, lx)), by = Math.min(Hh - 18, Math.max(18, ly));
     s += `<rect x="${f(bx - tw / 2)}" y="${f(by - 13)}" width="${f(tw)}" height="26" rx="13" fill="${col}"/><text x="${f(bx)}" y="${f(by)}" text-anchor="middle" dominant-baseline="central" font-size="14" fill="#fff" style="stroke:none">${txt}</text>`;
   };
+  { const save = dayOff, y = dayStart().getFullYear(), t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    for (const ev of yearEvents(y).filter(e => e.k === 90 || e.k === 270)) {
+      const dd = new Date(ev.t); dd.setHours(0, 0, 0, 0); dayOff = Math.round((dd - t0) / 864e5);
+      const dj = dayInfo(focus.lat, focus.lon);
+      for (const e2 of [dj.rise, dj.set]) if (e2) { const [x, yy] = P(e2.az, R), [lx, ly] = P(e2.az, R - 14); s += `<line x1="${f(c.x)}" y1="${f(c.y)}" x2="${f(x)}" y2="${f(yy)}" stroke="#16303f" stroke-opacity=".45" stroke-width="1.5" stroke-dasharray="5 5"/><text x="${f(lx)}" y="${f(ly)}" text-anchor="middle" dominant-baseline="central" font-size="10" fill="#16303f">${ev.k === 90 ? 'jun' : 'dez'}</text>`; }
+    }
+    dayOff = save; }
   ray(di.rise, '#ff9f1c', 'nasce'); ray(di.set, '#d9468c', 'se põe');
   const up = di.pts.filter(p => p.alt > -0.833);
   if (up.length > 1) s += `<polyline points="${up.map(p => P(p.az, R * (1 - Math.max(0, p.alt) / 90)).map(f).join(',')).join(' ')}" fill="none" stroke="#f0a500" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`;
@@ -569,7 +660,7 @@ function renderPeek() {
     t = `☀ ${p.alt > -0.833 ? `${Math.round(p.alt)}° · ${p16(p.az)}` : 'abaixo do horizonte'}  ·  nasce ${di.rise ? hm(di.rise.m) : '—'}  ·  põe ${di.set ? hm(di.set.m) : '—'}`;
   } else if (point) t = `Vento de ${p16(point.dir[hi])} ${Math.round(point.dir[hi])}°  ·  ${fmt(point.spd[hi])} ${unit}  ·  ${hours[hi] ? hours[hi].slice(11, 13) + 'h' : ''}`;
   else t = 'Carregando…';
-  $('peek').textContent = t;
+  const se = $('season').textContent.split(' no ')[0]; $('peek').textContent = se ? `${t}  ·  ${se}` : t;
 }
 setInterval(renderPeek, 1000);
 if (!isSecureContext) note('Abra esta página por https:// para usar GPS e bússola.');
