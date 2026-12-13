@@ -103,6 +103,38 @@ body.mini #peek{display:block}body.mini #full,body.mini #foot{display:none}
 #mList button{display:grid;grid-template-columns:minmax(0,1fr) auto;width:100%;text-align:left;gap:2px 10px;padding:8px 0;border-bottom:1px solid #2c5268}
 #mList b{font-size:15px}#mList span{font-size:13px;color:var(--mute)}#mList .r{text-align:right}
 .explica{font-size:14px;color:#d5e1ea}.explica p{margin:8px 0}
+#search{top:172px}
+#searchBox{position:absolute;top:12px;left:12px;right:76px;z-index:5;background:var(--panel);border-radius:14px;padding:8px;box-shadow:0 3px 12px rgba(0,0,0,.35)}
+#searchBox[hidden]{display:none}
+#q{width:100%;min-height:44px;border-radius:10px;border:0;padding:0 12px;font:16px Archivo,system-ui,sans-serif;background:var(--panel2);color:var(--ink)}
+#results{list-style:none;margin:6px 0 0;padding:0;max-height:50vh;overflow:auto}
+#results button{width:100%;text-align:left;min-height:44px;padding:6px 8px;border-radius:8px;font-size:15px}
+#results button:hover,#results button:focus{background:var(--panel2)}
+#results .none{padding:8px;color:var(--mute);font-size:14px}
+body.wx #heat{opacity:.85;mix-blend-mode:normal}
+body.wx #parts{opacity:.45}
+#wxNow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;margin:8px 0 6px;font-size:14px;color:var(--mute)}
+#wxNow b{color:var(--ink);font-size:16px}
+.wxbig{font-size:38px;font-weight:800;font-stretch:112%;color:var(--ink);line-height:1}
+#wxNext{font-size:15px;font-weight:600;color:#9fd3ff;margin:4px 0 8px}
+#wxTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#wxTiles div{background:var(--panel2);border-radius:10px;padding:6px 8px;display:flex;flex-direction:column}
+#wxTiles span{font-size:11px;color:var(--mute)}#wxTiles b{font-size:14px;line-height:1.2}
+.wxh{display:flex;gap:8px;align-items:center;margin-top:10px}
+#wxPlay{flex:none;width:44px;height:44px;border-radius:50%;background:var(--panel2);display:grid;place-items:center}#wxPlay svg{width:20px;height:20px}
+#wxHours{flex:1;display:flex;overflow-x:auto;gap:2px;scrollbar-width:none}#wxHours::-webkit-scrollbar{display:none}
+.wh{flex:none;width:46px;display:flex;flex-direction:column;align-items:center;gap:1px;border-radius:10px;padding:4px 0;font-size:12px}
+.wh[aria-selected=true]{background:var(--panel2)}
+.wh .t{color:var(--mute)}.wh .ic{font-size:16px;height:20px}.wh b{font-size:14px}
+.wh .pb{width:10px;height:34px;background:#21445a;border-radius:3px;display:flex;align-items:flex-end;overflow:hidden}
+.wh .pb i{display:block;width:100%;background:#3d9bff}
+.wh .mm{color:#9fd3ff;height:15px}.wh .pp{color:var(--mute);font-size:11px}
+#wxSel{font-size:13px;color:var(--mute);margin-top:6px}#wxSel b{color:var(--ink)}
+.wxt{font-size:15px;margin:12px 0 4px}
+.wd{display:grid;grid-template-columns:4.6em minmax(0,1fr) auto;gap:2px 10px;padding:6px 0;border-bottom:1px solid #2c5268;font-size:14px}
+.wd .dn{font-weight:700}.wd .tt{text-align:right}.wd .rr{grid-column:2/-1;color:#9fd3ff;font-size:13px}
+.wxnote{font-size:12px;color:var(--mute)}
+@media (max-width:420px){#modes button{padding:0 7px;font-size:13px}}
 .maplibregl-ctrl-attrib{font-size:10px}
 @media (min-width:700px){#sheet{position:absolute;left:12px;bottom:12px;width:400px;border-radius:18px;margin:0}#app{flex-direction:column}}
 </style>
@@ -110,7 +142,7 @@ body.mini #peek{display:block}body.mini #full,body.mini #foot{display:none}
 <body>
 <div id="app">
   <div id="legend">
-    <div id="modes" role="tablist"><button role="tab" data-m="wind" aria-selected="true">Vento</button><button role="tab" data-m="sun" aria-selected="false">Sol</button></div>
+    <div id="modes" role="tablist"><button role="tab" data-m="wind" aria-selected="true">Vento</button><button role="tab" data-m="sun" aria-selected="false">Sol</button><button role="tab" data-m="wx" aria-selected="false">Tempo</button></div>
     <div class="bar" id="bar"></div>
     <button id="unit" aria-label="Trocar unidade">km/h</button>
   </div>
@@ -134,6 +166,10 @@ body.mini #peek{display:block}body.mini #full,body.mini #foot{display:none}
       </svg>
       <small id="cMode">norte</small>
     </button>
+    <button id="search" class="fab" aria-label="Buscar lugar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="#fff" stroke-width="2.2"/><path d="m15.5 15.5 5 5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </button>
+    <form id="searchBox" hidden role="search"><input id="q" type="search" placeholder="Buscar cidade ou lugar" autocomplete="off" enterkeyhint="search"><ul id="results"></ul></form>
     <button id="locate" class="fab" aria-label="Centralizar na minha posição">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 21 3l-8 18-2-8z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>
     </button>
@@ -157,6 +193,16 @@ body.mini #peek{display:block}body.mini #full,body.mini #foot{display:none}
       <button id="play" aria-label="Animar previsão"><svg viewBox="0 0 24 24" id="playIco"><path d="M7 4v16l13-8z" fill="#fff"/></svg></button>
       <div id="hours" role="listbox" aria-label="Horário da previsão"></div>
     </div>
+    </div>
+    <div id="wxInfo" hidden>
+      <div id="wxNow">Carregando previsão…</div>
+      <div id="wxNext"></div>
+      <div id="wxTiles"></div>
+      <div class="wxh"><button id="wxPlay" aria-label="Animar chuva no mapa"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z" fill="#fff"/></svg></button><div id="wxHours"></div></div>
+      <div id="wxSel"></div>
+      <h3 class="wxt">Próximos dias</h3>
+      <div id="wxDays"></div>
+      <p class="wxnote">Chance de chuva = probabilidade de cair pelo menos 0,1 mm na hora. Potencial de tempestade (CAPE) indica energia para nuvens de trovoada. Dados do modelo de previsão para a área, não de pluviômetro.</p>
     </div>
     <div id="sunInfo" hidden>
       <div class="srow">
@@ -193,6 +239,6 @@ body.mini #peek{display:block}body.mini #full,body.mini #foot{display:none}
 </div>
 <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
 <script src="wmm.js"></script>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

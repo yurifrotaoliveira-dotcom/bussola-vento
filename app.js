@@ -23,7 +23,20 @@ function color(s) {
   return STOPS[STOPS.length - 1][1];
 }
 const css = s => `rgb(${color(s).join(',')})`;
+let legendWx = false;
+const RSTOPS = [[0.1,[160,210,255]],[0.5,[90,170,250]],[1,[40,120,235]],[2,[30,180,90]],[5,[240,200,40]],[10,[240,110,30]],[20,[210,30,60]],[40,[150,40,170]]];
+function rcolor(p) {
+  if (p < 0.1) return null;
+  for (let i = 1; i < RSTOPS.length; i++) if (p <= RSTOPS[i][0]) { const [a, ca] = RSTOPS[i - 1], [b, cb] = RSTOPS[i], t = (p - a) / (b - a); return ca.map((c, k) => Math.round(c + (cb[k] - c) * t)); }
+  return RSTOPS[RSTOPS.length - 1][1];
+}
 function drawLegend() {
+  if (legendWx) {
+    $('bar').style.background = `linear-gradient(90deg,${RSTOPS.map(([, c], i) => `rgb(${c}) ${(i / (RSTOPS.length - 1) * 100).toFixed(1)}%`).join(',')})`;
+    $('bar').innerHTML = RSTOPS.map(([p]) => `<span>${String(p).replace('.', ',')}</span>`).join('');
+    $('unit').textContent = 'mm/h';
+    return;
+  }
   const max = 90;
   $('bar').style.background = `linear-gradient(90deg,${STOPS.map(([s, c]) => `rgb(${c}) ${(s / max * 100).toFixed(1)}%`).join(',')})`;
   const marks = unit === 'km/h' ? [0, 20, 40, 60, 80] : unit === 'm/s' ? [0, 5, 10, 15, 20, 25] : [0, 10, 20, 30, 40];
@@ -32,6 +45,7 @@ function drawLegend() {
 }
 drawLegend();
 $('unit').addEventListener('click', () => {
+  if (legendWx) return;
   const ks = Object.keys(UNITS); unit = ks[(ks.indexOf(unit) + 1) % ks.length];
   store.set('unit', unit); drawLegend(); renderSheet(); renderHours();
 });
@@ -77,7 +91,7 @@ function sample(lat, lon, h) {
   const U = g.u[row], V = g.v[row], k = (y, x) => y * g.nx + x;
   const bl = (A) => (A[k(y0, x0)] * (1 - tx) + A[k(y0, x0 + 1)] * tx) * (1 - ty) + (A[k(y0 + 1, x0)] * (1 - tx) + A[k(y0 + 1, x0 + 1)] * tx) * ty;
   const u = bl(U), v = bl(V);
-  return { u, v, s: Math.hypot(u, v) };
+  return { u, v, s: Math.hypot(u, v), p: g.pr ? bl(g.pr[row]) : 0 };
 }
 
 /* ---------- vento: baixar grade ---------- */
@@ -95,13 +109,15 @@ async function loadGrid(force) {
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { lats.push((lat0 + y * d).toFixed(3)); lons.push((lon0 + x * d).toFixed(3)); }
   gridBusy = true;
   try {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=wind_speed_10m,wind_direction_10m&forecast_days=3&timezone=auto&wind_speed_unit=kmh`;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=wind_speed_10m,wind_direction_10m,precipitation&forecast_days=3&timezone=auto&wind_speed_unit=kmh`;
     const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status);
     let j = await r.json(); if (!Array.isArray(j)) j = [j];
     const times = j[0].hourly.time, T = times.length;
-    const u = [], v = [];
+    const u = [], v = [], pr = [];
     for (let t = 0; t < T; t++) {
-      const U = new Float32Array(N * N), V = new Float32Array(N * N);
+      const U = new Float32Array(N * N), V = new Float32Array(N * N), PR = new Float32Array(N * N);
+      for (let i = 0; i < N * N; i++) PR[i] = +(j[i].hourly.precipitation || [])[t] || 0;
+      pr.push(PR);
       for (let i = 0; i < N * N; i++) {
         const sp = +j[i].hourly.wind_speed_10m[t] || 0, dir = +j[i].hourly.wind_direction_10m[t] || 0;
         const to = (dir + 180) * Math.PI / 180;
@@ -110,7 +126,7 @@ async function loadGrid(force) {
       u.push(U); v.push(V);
     }
     const pos = {}; times.forEach((t, i) => pos[t] = i);
-    grid = { lat0, lon0, dlat: d, dlon: d, nx: N, ny: N, u, v, times, pos, idx: [] };
+    grid = { lat0, lon0, dlat: d, dlon: d, nx: N, ny: N, u, v, pr, times, pos, idx: [] };
     syncGridIdx();
     drawHeat(); resetParts();
     if (!hours.length) { hours = times.slice(nowIndex(times, j[0].utc_offset_seconds)); syncGridIdx(); renderHours(); }
@@ -156,7 +172,7 @@ function renderSheet() {
   if (!focus) return;
   renderSun(); renderSeason();
   $('coords').textContent = `${dm(focus.lat, 'N', 'S', 2)}  ${dm(focus.lon, 'L', 'O', 3)}`;
-  $('place').textContent = focus.mine ? `Você está aqui${me && me.acc ? ` (±${Math.round(me.acc)} m)` : ''}` : 'Ponto escolhido no mapa · toque na seta para voltar a você';
+  $('place').textContent = focus.mine ? `Você está aqui${me && me.acc ? ` (±${Math.round(me.acc)} m)` : ''}` : (focus.name ? focus.name + ' · ' : 'Ponto escolhido no mapa · ') + 'toque na seta para voltar a você';
   if (!point) return;
   const d = point.dir[hi], s = point.spd[hi], g = point.gust[hi];
   $('dirtxt').innerHTML = `Vem de <b>${p16(d)} ${Math.round(d)}°</b> e sopra para ${p16(d + 180)}`;
@@ -183,7 +199,7 @@ function setHour(i) {
   hi = (i + hours.length) % hours.length;
   for (const b of $('hours').children) b.setAttribute('aria-selected', b.dataset.i == hi);
   const sel = $('hours').children[hi]; if (sel) sel.scrollIntoView({ block: 'nearest', inline: 'center', behavior: reduce ? 'auto' : 'smooth' });
-  renderSheet(); drawHeat();
+  renderSheet(); drawHeat(); if (mode === 'wx') renderWx(true);
 }
 $('hours').addEventListener('click', e => { const b = e.target.closest('.h'); if (b) { stopPlay(); setHour(+b.dataset.i); } });
 let playT = null;
@@ -210,7 +226,9 @@ function drawHeat() {
   if (grid) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const ll = map.unproject([x * CELL, y * CELL]);
     const sm = sample(ll.lat, ll.lng, hi); if (!sm) continue;
-    const c = color(sm.s), o = (y * W + x) * 4;
+    const o = (y * W + x) * 4;
+    if (mode === 'wx') { const c = rcolor(sm.p); if (!c) continue; D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2]; D[o + 3] = 230; continue; }
+    const c = color(sm.s);
     D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2]; D[o + 3] = 255;
   }
   hctx.putImageData(img, 0, 0);
@@ -309,7 +327,7 @@ function sunPos(date, lat, lon) {
   const alt = Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H));
   return { az: norm(az / RAD + 180), alt: alt / RAD };
 }
-let mode = location.hash === '#sol' ? 'sun' : location.hash === '#vento' ? 'wind' : (store.get('mode') === 'sun' ? 'sun' : 'wind');
+let mode = location.hash === '#sol' ? 'sun' : location.hash === '#tempo' ? 'wx' : location.hash === '#vento' ? 'wind' : (['sun', 'wx'].includes(store.get('mode')) ? store.get('mode') : 'wind');
 let dayOff = 0, tMin = null, dayCache = {};
 function dayStart() { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + dayOff); return d; }
 function nowMin() { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); }
@@ -334,10 +352,13 @@ function dayInfo(lat, lon) {
 function setMode(m) {
   mode = m; store.set('mode', m);
   document.body.classList.toggle('sun', m === 'sun');
+  document.body.classList.toggle('wx', m === 'wx');
   for (const b of $('modes').children) b.setAttribute('aria-selected', b.dataset.m === m);
-  $('windInfo').hidden = m === 'sun'; $('sunInfo').hidden = m !== 'sun';
-  try { history.replaceState(null, '', m === 'sun' ? '#sol' : '#vento'); } catch (e) {}
+  $('windInfo').hidden = m !== 'wind'; $('sunInfo').hidden = m !== 'sun'; $('wxInfo').hidden = m !== 'wx';
+  try { history.replaceState(null, '', m === 'sun' ? '#sol' : m === 'wx' ? '#tempo' : '#vento'); } catch (e) {}
+  legendWx = m === 'wx'; drawLegend();
   if (m === 'sun') { stopPlay(); renderSun(); } else { resetParts(); drawHeat(); }
+  if (m === 'wx') { if (!wx || wx.key !== wxKey()) loadWx(); else renderWx(); }
   sunKey = '';
 }
 $('modes').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
@@ -532,6 +553,117 @@ function drawSun() {
   svg.innerHTML = s;
 }
 
+
+/* ---------- TEMPO ---------- */
+const WMO = { 0: ['☀', 'Céu limpo'], 1: ['🌤', 'Predomínio de sol'], 2: ['⛅', 'Parcialmente nublado'], 3: ['☁', 'Nublado'], 45: ['🌫', 'Nevoeiro'], 48: ['🌫', 'Nevoeiro com geada'],
+  51: ['🌦', 'Garoa fraca'], 53: ['🌦', 'Garoa'], 55: ['🌧', 'Garoa forte'], 56: ['🌧', 'Garoa congelante'], 57: ['🌧', 'Garoa congelante'],
+  61: ['🌦', 'Chuva fraca'], 63: ['🌧', 'Chuva moderada'], 65: ['🌧', 'Chuva forte'], 66: ['🌧', 'Chuva congelante'], 67: ['🌧', 'Chuva congelante'],
+  71: ['🌨', 'Neve fraca'], 73: ['🌨', 'Neve'], 75: ['🌨', 'Neve forte'], 77: ['🌨', 'Grãos de neve'],
+  80: ['🌦', 'Pancadas fracas'], 81: ['🌧', 'Pancadas de chuva'], 82: ['⛈', 'Pancadas fortes'], 85: ['🌨', 'Pancadas de neve'], 86: ['🌨', 'Pancadas de neve'],
+  95: ['⛈', 'Trovoada'], 96: ['⛈', 'Trovoada com granizo'], 99: ['⛈', 'Trovoada com granizo'] };
+const wxIcon = c => (WMO[c] || ['', ''])[0], wxText = c => (WMO[c] || ['', '—'])[1].toLowerCase();
+const mm = v => (v == null ? '–' : (Math.round(v * 10) / 10).toLocaleString('pt-BR'));
+let wx = null, wxBusy = 0;
+const wxKey = () => focus ? focus.lat.toFixed(3) + ',' + focus.lon.toFixed(3) : '';
+async function loadWx() {
+  if (!focus) return;
+  const key = wxKey(), seq = ++wxBusy;
+  const H = 'temperature_2m,apparent_temperature,precipitation,precipitation_probability,rain,showers,weather_code,cloud_cover,relative_humidity_2m,dew_point_2m,visibility,cape,pressure_msl';
+  const D = 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,rain_sum,showers_sum,precipitation_hours,precipitation_probability_max,uv_index_max';
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${focus.lat.toFixed(4)}&longitude=${focus.lon.toFixed(4)}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,cloud_cover,pressure_msl,precipitation&hourly=${H}&daily=${D}&past_days=7&forecast_days=8&timezone=auto`;
+  $('wxNow').textContent = 'Carregando previsão…';
+  try {
+    const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json(); if (seq !== wxBusy) return;
+    const idx = {}; j.hourly.time.forEach((t, i) => idx[t] = i);
+    const now = nowIndex(j.hourly.time, j.utc_offset_seconds);
+    wx = { key, j, h: j.hourly, d: j.daily, c: j.current, now, at: t => (t && idx[t] != null ? idx[t] : null), today: j.hourly.time[now].slice(0, 10) };
+    renderWx();
+  } catch (e) { $('wxNow').textContent = 'Não consegui baixar a previsão (' + e.message + '). Toque em Tempo de novo para tentar.'; }
+}
+function sum(a, i0, i1) { let s = 0; for (let i = Math.max(0, i0); i < Math.min(a.length, i1); i++) s += +a[i] || 0; return s; }
+function maxIdx(a, i0, i1) { let b = -1, v = -Infinity; for (let i = Math.max(0, i0); i < Math.min(a.length, i1); i++) if ((+a[i] || 0) > v) { v = +a[i] || 0; b = i; } return b; }
+const hh = t => t.slice(11, 13) + 'h';
+const dayName = (iso, today) => { if (iso === today) return 'hoje'; const d = new Date(iso + 'T12:00'); return d.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric' }); };
+function renderWx(onlyHour) {
+  if (!wx || mode !== 'wx') return;
+  const { h, d, c, now } = wx, P = h.precipitation, PP = h.precipitation_probability;
+  const k = wx.at(hours[hi]) ?? now;
+  // hora escolhida
+  $('wxSel').innerHTML = `<b>${hh(h.time[k])}${k === now ? ' (agora)' : ''}:</b> ${wxIcon(h.weather_code[k])} ${wxText(h.weather_code[k])}, ${Math.round(h.temperature_2m[k])}°, chuva ${mm(P[k])} mm (${PP[k] ?? '–'}%), nuvens ${h.cloud_cover[k]}%, umidade ${h.relative_humidity_2m[k]}%`;
+  for (const b of $('wxHours').children) b.setAttribute('aria-selected', b.dataset.i == hi);
+  if (onlyHour) return;
+  // agora
+  $('wxNow').innerHTML = `<div class="wxbig">${wxIcon(c.weather_code)} ${Math.round(c.temperature_2m)}°</div><div><b>${(WMO[c.weather_code] || ['', '—'])[1]}</b><br>Sensação ${Math.round(c.apparent_temperature)}° · umidade ${c.relative_humidity_2m}% · nuvens ${c.cloud_cover}% · pressão ${Math.round(c.pressure_msl)} hPa</div>`;
+  // próxima chuva
+  let nx = -1; for (let i = now; i < Math.min(P.length, now + 48); i++) if ((+P[i] || 0) >= 0.2 || (PP[i] || 0) >= 50) { nx = i; break; }
+  let next;
+  if (nx < 0) next = 'Sem chuva relevante prevista nas próximas 48 horas.';
+  else if (nx === now) { let e = nx; while (e < P.length && ((+P[e] || 0) >= 0.2 || (PP[e] || 0) >= 50)) e++; next = `Chuva agora ou na próxima hora (${mm(P[nx])} mm, ${PP[nx] ?? '–'}%), até cerca de ${hh(h.time[Math.min(e, P.length - 1)])}.`; }
+  else next = `Próxima chuva: ${dayName(h.time[nx].slice(0, 10), wx.today)} às ${hh(h.time[nx])} (${mm(P[nx])} mm, chance de ${PP[nx] ?? '–'}%).`;
+  $('wxNext').textContent = next;
+  // indicadores
+  const pk = maxIdx(P, now, now + 24), cp = maxIdx(h.cape, now, now + 24), capeV = +h.cape[cp] || 0;
+  const capeTxt = capeV < 300 ? 'baixo' : capeV < 1000 ? 'moderado' : capeV < 2500 ? 'alto' : 'muito alto';
+  const rainHrs = P.slice(now, now + 24).filter(v => (+v || 0) >= 0.1).length;
+  const ti = d.time.indexOf(wx.today);
+  const probMaxHoje = ti >= 0 ? d.precipitation_probability_max[ti] : null;
+  const tiles = [
+    ['Próximas 24 h', `${mm(sum(P, now, now + 24))} mm`],
+    ['Próximos 7 dias', `${mm(sum(P, now, now + 168))} mm`],
+    ['Últimas 24 h', `${mm(sum(P, now - 24, now))} mm`],
+    ['Últimos 7 dias', `${mm(sum(P, now - 168, now))} mm`],
+    ['Chance máx. hoje', `${probMaxHoje ?? '–'}%`],
+    ['Pico em 24 h', pk >= 0 && +P[pk] > 0 ? `${mm(P[pk])} mm/h às ${hh(h.time[pk])}` : 'sem chuva'],
+    ['Horas com chuva', `${rainHrs} de 24`],
+    ['Chuva / pancadas 24 h', `${mm(sum(h.rain, now, now + 24))} / ${mm(sum(h.showers, now, now + 24))} mm`],
+    ['Potencial de tempestade', `${capeTxt} (${Math.round(capeV)} J/kg)`],
+    ['Ponto de orvalho', `${Math.round(h.dew_point_2m[now])}°`],
+    ['Visibilidade', `${h.visibility[now] != null ? Math.round(h.visibility[now] / 100) / 10 : '–'} km`],
+    ['UV máx. hoje', `${ti >= 0 ? Math.round(d.uv_index_max[ti]) : '–'}`]
+  ];
+  $('wxTiles').innerHTML = tiles.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
+  // horas (mesma linha do tempo do vento)
+  const maxP = Math.max(2, ...hours.map(t => +P[wx.at(t)] || 0));
+  $('wxHours').innerHTML = hours.map((t, i) => {
+    const q = wx.at(t); if (q == null) return '';
+    const p = +P[q] || 0;
+    return `<button class="wh" data-i="${i}" aria-selected="${i === hi}"><span class="t">${hh(t)}</span><span class="ic">${wxIcon(h.weather_code[q])}</span><b>${Math.round(h.temperature_2m[q])}°</b><span class="pb"><i style="height:${Math.round(p / maxP * 100)}%"></i></span><span class="mm">${p ? mm(p) : ''}</span><span class="pp">${PP[q] ?? '–'}%</span></button>`;
+  }).join('');
+  // dias
+  $('wxDays').innerHTML = d.time.map((t, i) => t < wx.today ? '' : `<div class="wd"><span class="dn">${dayName(t, wx.today)}</span><span>${wxIcon(d.weather_code[i])} ${wxText(d.weather_code[i])}</span><span class="tt"><b>${Math.round(d.temperature_2m_max[i])}°</b> ${Math.round(d.temperature_2m_min[i])}°</span><span class="rr">${mm(d.precipitation_sum[i])} mm · ${d.precipitation_probability_max[i] ?? '–'}%${d.precipitation_hours[i] ? ` · ${Math.round(d.precipitation_hours[i])} h` : ''}</span></div>`).join('');
+  renderWx(true);
+  $('upd').textContent = 'Previsão atualizada às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+$('wxHours').addEventListener('click', e => { const b = e.target.closest('.wh'); if (b) { stopPlay(); setHour(+b.dataset.i); } });
+$('wxPlay').addEventListener('click', () => $('play').click());
+
+/* ---------- busca de lugar ---------- */
+function closeSearch() { $('searchBox').hidden = true; }
+$('search').addEventListener('click', () => { const b = $('searchBox'); b.hidden = !b.hidden; if (!b.hidden) { $('q').value = ''; $('results').innerHTML = ''; $('q').focus(); } });
+let qT = null;
+$('q').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(doSearch, 350); });
+$('searchBox').addEventListener('submit', e => { e.preventDefault(); clearTimeout(qT); doSearch(); });
+async function doSearch() {
+  const q = $('q').value.trim(); if (q.length < 2) { $('results').innerHTML = ''; return; }
+  try {
+    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=pt&format=json`);
+    const j = await r.json();
+    const list = j.results || [];
+    $('results').innerHTML = list.length ? '' : '<li class="none">Nenhum lugar encontrado.</li>';
+    for (const it of list) {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.textContent = [it.name, it.admin1, it.country].filter(Boolean).join(', ');
+      b.addEventListener('click', () => {
+        closeSearch();
+        map.flyTo({ center: [it.longitude, it.latitude], zoom: 11, duration: 900 });
+        setFocusPoint(it.latitude, it.longitude, it.name + (it.admin1 ? ' – ' + it.admin1 : ''));
+      });
+      li.append(b); $('results').append(li);
+    }
+  } catch (e) { $('results').innerHTML = '<li class="none">Não consegui buscar agora.</li>'; }
+}
+
 /* ---------- laço de animação ---------- */
 let shown = null, lastSheet = 0;
 function frame() {
@@ -557,6 +689,7 @@ function frame() {
       const p = map.project([focus.lon, focus.lat]), tip = $('tip');
       tip.style.display = 'flex';
       tip.style.left = p.x + 'px'; tip.style.top = (p.y - 22) + 'px';
+      if (mode === 'wx' && wx) { const k = wx.at(hours[hi]); tip.innerHTML = k == null ? '…' : `${Math.round(wx.h.temperature_2m[k])}° · ${mm(wx.h.precipitation[k])} mm · ${wx.h.precipitation_probability[k] ?? '–'}%`; } else
       tip.innerHTML = `<svg viewBox="-20 -20 40 40"><g transform="rotate(${d - B})"><path d="M0 -15 L0 8" stroke="#7fd1ff" stroke-width="4" stroke-linecap="round"/><path d="M0 16 L-7 5 L7 5 Z" fill="#7fd1ff"/></g></svg>${fmt(point.spd[hi])} ${unit}`;
     }
   }
@@ -581,19 +714,20 @@ map.on('moveend', () => loadGrid(false));
 map.on('resize', () => { placeLayers(); resetParts(); drawHeat(); });
 map.on('dragstart', () => { track = false; });
 map.on('rotatestart', e => { if (e.originalEvent) setFollow(false); });
-map.on('click', e => {
-  focus = { lat: e.lngLat.lat, lon: e.lngLat.lng, mine: false };
+function setFocusPoint(lat, lon, name) {
+  focus = { lat, lon, mine: false, name };
   if (!pin) { const el = document.createElement('div'); el.className = 'pin'; pin = new maplibregl.Marker({ element: el }); }
-  pin.setLngLat(e.lngLat).addTo(map);
-  track = false; renderSheet(); loadPoint();
-});
+  pin.setLngLat([lon, lat]).addTo(map);
+  track = false; renderSheet(); loadPoint(); if (mode === 'wx') loadWx();
+}
+map.on('click', e => { if (!$('searchBox').hidden) return closeSearch(); setFocusPoint(e.lngLat.lat, e.lngLat.lng); });
 map.on('error', e => { if (e && e.error && /style|tiles/i.test(String(e.error.message))) note('O mapa não carregou. Confira a internet.'); });
 $('locate').addEventListener('click', () => {
   backToMe();
   if (!me) { note('Procurando sua localização…'); locateMe(); return; }
   map.easeTo({ center: [me.lon, me.lat], zoom: Math.max(map.getZoom(), zoomFor(me.acc)), duration: 600 });
   centered = { ...me };
-  loadPoint();
+  loadPoint(); if (mode === 'wx') loadWx();
 });
 
 /* ---------- GPS ---------- */
@@ -622,7 +756,7 @@ function onPos(p) {
     const wasMine = focus && focus.mine;
     focus = { lat: me.lat, lon: me.lon, mine: true };
     renderSheet();
-    if (!wasMine || !lastLoad || km(lastLoad, me) > 2 || Date.now() - lastLoadAt > 15 * 60e3) { lastLoad = { ...me }; lastLoadAt = Date.now(); loadPoint(); }
+    if (!wasMine || !lastLoad || km(lastLoad, me) > 2 || Date.now() - lastLoadAt > 15 * 60e3) { lastLoad = { ...me }; lastLoadAt = Date.now(); loadPoint(); if (mode === 'wx') loadWx(); }
   }
   if ($('msg').textContent.startsWith('Procurando') || /localiza/.test($('msg').textContent)) note('');
 }
@@ -659,7 +793,8 @@ function renderPeek() {
   if (mode === 'sun') {
     const di = dayInfo(focus.lat, focus.lon), m = tMin == null ? nowMin() : tMin, p = sunPos(new Date(dayStart().valueOf() + m * 60e3), focus.lat, focus.lon);
     t = `☀ ${p.alt > -0.833 ? `${Math.round(p.alt)}° · ${p16(p.az)}` : 'abaixo do horizonte'}  ·  nasce ${di.rise ? hm(di.rise.m) : '—'}  ·  põe ${di.set ? hm(di.set.m) : '—'}`;
-  } else if (point) t = `Vento de ${p16(point.dir[hi])} ${Math.round(point.dir[hi])}°  ·  ${fmt(point.spd[hi])} ${unit}  ·  ${hours[hi] ? hours[hi].slice(11, 13) + 'h' : ''}`;
+  } else if (mode === 'wx' && wx) { const k = wx.at(hours[hi]) ?? wx.now; t = `${Math.round(wx.h.temperature_2m[k])}° ${wxText(wx.h.weather_code[k])} · chuva ${mm(wx.h.precipitation[k])} mm · ${wx.h.precipitation_probability[k] ?? '–'}%`; }
+  else if (point) t = `Vento de ${p16(point.dir[hi])} ${Math.round(point.dir[hi])}°  ·  ${fmt(point.spd[hi])} ${unit}  ·  ${hours[hi] ? hours[hi].slice(11, 13) + 'h' : ''}`;
   else t = 'Carregando…';
   const se = $('season').textContent.split(' no ')[0]; $('peek').textContent = se ? `${t}  ·  ${se}` : t;
 }
