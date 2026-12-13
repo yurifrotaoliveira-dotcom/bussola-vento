@@ -1,4 +1,4 @@
-# Mapa do vento
+# Rumo · vento, sol e tempo
 
 App para celular com mapa, camada de vento animada e colorida pela velocidade (Open-Meteo), linha do tempo da previsão e bússola que gira o mapa junto com o aparelho. Corrige a declinação magnética (WMM2025).
 
