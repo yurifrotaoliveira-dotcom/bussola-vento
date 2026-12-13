@@ -154,6 +154,7 @@ function dm(v, pos, neg, w) {
 function trueHeading() { return magHeading == null ? null : norm(magHeading + decl); }
 function renderSheet() {
   if (!focus) return;
+  renderSun();
   $('coords').textContent = `${dm(focus.lat, 'N', 'S', 2)}  ${dm(focus.lon, 'L', 'O', 3)}`;
   $('place').textContent = focus.mine ? `Você está aqui${me && me.acc ? ` (±${Math.round(me.acc)} m)` : ''}` : 'Ponto escolhido no mapa · toque na seta para voltar a você';
   if (!point) return;
@@ -293,6 +294,127 @@ $('compass').addEventListener('click', () => {
   setFollow(!follow);
 });
 
+
+/* ---------- SOL ---------- */
+const RAD = Math.PI / 180;
+function sunPos(date, lat, lon) {
+  const d = date.valueOf() / 864e5 - 0.5 + 2440588 - 2451545;
+  const M = RAD * (357.5291 + 0.98560028 * d);
+  const C = RAD * (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M));
+  const L = M + C + RAD * 102.9372 + Math.PI, e = RAD * 23.4397;
+  const dec = Math.asin(Math.sin(e) * Math.sin(L)), ra = Math.atan2(Math.sin(L) * Math.cos(e), Math.cos(L));
+  const lw = RAD * -lon, phi = RAD * lat;
+  const H = RAD * (280.16 + 360.9856235 * d) - lw - ra;
+  const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(phi) - Math.tan(dec) * Math.cos(phi));
+  const alt = Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H));
+  return { az: norm(az / RAD + 180), alt: alt / RAD };
+}
+let mode = location.hash === '#sol' ? 'sun' : location.hash === '#vento' ? 'wind' : (store.get('mode') === 'sun' ? 'sun' : 'wind');
+let dayOff = 0, tMin = null, dayCache = {};
+function dayStart() { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + dayOff); return d; }
+function nowMin() { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); }
+const hm = m => `${Math.floor(m / 60)}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+function dayInfo(lat, lon) {
+  const ds = dayStart(), key = `${lat.toFixed(3)},${lon.toFixed(3)},${ds.valueOf()}`;
+  if (dayCache[key]) return dayCache[key];
+  const H0 = -0.833, pts = [];
+  let rise = null, set = null, noon = null, prev = null;
+  for (let m = 0; m <= 1440; m++) {
+    const p = sunPos(new Date(ds.valueOf() + m * 60e3), lat, lon); p.m = m;
+    if (prev) {
+      if (prev.alt < H0 && p.alt >= H0 && rise == null) rise = { m: m - (p.alt - H0) / (p.alt - prev.alt), az: p.az };
+      if (prev.alt >= H0 && p.alt < H0) set = { m: m - (p.alt - H0) / (p.alt - prev.alt), az: p.az };
+    }
+    if (!noon || p.alt > noon.alt) noon = p;
+    if (m % 5 === 0) pts.push(p);
+    prev = p;
+  }
+  return dayCache[key] = { rise, set, noon, pts };
+}
+function setMode(m) {
+  mode = m; store.set('mode', m);
+  document.body.classList.toggle('sun', m === 'sun');
+  for (const b of $('modes').children) b.setAttribute('aria-selected', b.dataset.m === m);
+  $('windInfo').hidden = m === 'sun'; $('sunInfo').hidden = m !== 'sun';
+  try { history.replaceState(null, '', m === 'sun' ? '#sol' : '#vento'); } catch (e) {}
+  if (m === 'sun') { stopPlay(); renderSun(); } else { resetParts(); drawHeat(); }
+  sunKey = '';
+}
+$('modes').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
+$('tSlider').addEventListener('input', e => { tMin = +e.target.value; renderSun(); });
+$('dPrev').addEventListener('click', () => { dayOff--; renderSun(); });
+$('dNext').addEventListener('click', () => { dayOff++; renderSun(); });
+$('dDay').addEventListener('click', () => { dayOff = 0; tMin = null; renderSun(); });
+function renderSun() {
+  if (mode !== 'sun' || !focus) return;
+  const di = dayInfo(focus.lat, focus.lon), m = tMin == null ? nowMin() : tMin;
+  $('tSlider').value = m; $('tLab').textContent = hm(m);
+  const ds = dayStart();
+  $('dDay').textContent = dayOff === 0 ? 'hoje' : ds.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' });
+  $('sRise').textContent = di.rise ? hm(di.rise.m) : '—';
+  $('sRiseDir').textContent = di.rise ? `${p16(di.rise.az)} ${Math.round(di.rise.az)}°` : 'não nasce';
+  $('sSet').textContent = di.set ? hm(di.set.m) : '—';
+  $('sSetDir').textContent = di.set ? `${p16(di.set.az)} ${Math.round(di.set.az)}°` : 'não se põe';
+  if (di.rise && di.set) { const L = di.set.m - di.rise.m; $('sLen').textContent = `${Math.floor(L / 60)}h${String(Math.round(L % 60)).padStart(2, '0')}`; }
+  else $('sLen').textContent = '—';
+  $('sNoon').textContent = `pico ${hm(di.noon.m)}, ${Math.round(di.noon.alt)}°`;
+  const p = sunPos(new Date(ds.valueOf() + m * 60e3), focus.lat, focus.lon);
+  $('sNow').innerHTML = p.alt > -0.833
+    ? `Às ${hm(m)} o sol está a <b>${Math.round(p.alt)}°</b> de altura, na direção <b>${p16(p.az)} ${Math.round(p.az)}°</b>.`
+    : `Às ${hm(m)} o sol está abaixo do horizonte (na direção ${p16(p.az)}).`;
+  const h = trueHeading();
+  if (focus.mine && h != null && p.alt > -0.833) {
+    const r = norm(p.az - h);
+    $('sRel').textContent = 'Para onde você olha, o sol fica ' + ['à sua frente', 'à frente, à direita', 'à sua direita', 'atrás, à direita', 'nas suas costas', 'atrás, à esquerda', 'à sua esquerda', 'à frente, à esquerda'][Math.round(r / 45) % 8] + '.';
+  } else $('sRel').textContent = focus.mine ? '' : 'Ponto escolhido no mapa.';
+  sunKey = '';
+}
+let sunKey = '';
+function drawSun() {
+  if (mode !== 'sun' || !focus) return;
+  const svg = $('sunsvg'), W = svg.clientWidth, Hh = svg.clientHeight;
+  const c = map.project([focus.lon, focus.lat]), B = map.getBearing();
+  const m = tMin == null ? nowMin() : tMin;
+  const key = [Math.round(c.x), Math.round(c.y), B.toFixed(1), W, Hh, m, dayOff, focus.lat, focus.lon].join('|');
+  if (key === sunKey) return; sunKey = key;
+  const di = dayInfo(focus.lat, focus.lon), R = Math.max(90, Math.min(W, Hh) * 0.4);
+  const P = (az, r) => [c.x + r * Math.sin((az - B) * RAD), c.y - r * Math.cos((az - B) * RAD)];
+  const f = n => n.toFixed(1);
+  let s = `<circle cx="${f(c.x)}" cy="${f(c.y)}" r="${f(R)}" fill="rgba(255,210,63,.12)" stroke="#16303f" stroke-width="2" stroke-opacity=".55"/>`;
+  for (const a of [30, 60]) s += `<circle cx="${f(c.x)}" cy="${f(c.y)}" r="${f(R * (1 - a / 90))}" fill="none" stroke="#16303f" stroke-opacity=".25" stroke-dasharray="4 5"/>`;
+  for (let a = 0; a < 360; a += 15) { const [x1, y1] = P(a, R), [x2, y2] = P(a, R - (a % 90 ? 6 : 12)); s += `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="#16303f" stroke-opacity=".6" stroke-width="${a % 90 ? 1 : 2}"/>`; }
+  for (const [a, t] of [[0, 'N'], [90, 'L'], [180, 'S'], [270, 'O']]) { const [x, y] = P(a, R + 16); s += `<text x="${f(x)}" y="${f(y)}" text-anchor="middle" dominant-baseline="central" font-size="16" fill="${a ? '#16303f' : '#e4002b'}">${t}</text>`; }
+  const ray = (ev, col, lab) => {
+    if (!ev) return;
+    const [x, y] = P(ev.az, R + 4), [lx, ly] = P(ev.az, R + 34);
+    s += `<line x1="${f(c.x)}" y1="${f(c.y)}" x2="${f(x)}" y2="${f(y)}" stroke="${col}" stroke-width="3" stroke-linecap="round"/>`;
+    s += `<circle cx="${f(x)}" cy="${f(y)}" r="7" fill="${col}" stroke="#fff" stroke-width="2"/>`;
+    const txt = `${lab} ${hm(ev.m)}`, tw = txt.length * 7.6 + 16;
+    const bx = Math.min(W - tw / 2 - 6, Math.max(tw / 2 + 6, lx)), by = Math.min(Hh - 18, Math.max(18, ly));
+    s += `<rect x="${f(bx - tw / 2)}" y="${f(by - 13)}" width="${f(tw)}" height="26" rx="13" fill="${col}"/><text x="${f(bx)}" y="${f(by)}" text-anchor="middle" dominant-baseline="central" font-size="14" fill="#fff" style="stroke:none">${txt}</text>`;
+  };
+  ray(di.rise, '#ff9f1c', 'nasce'); ray(di.set, '#d9468c', 'se põe');
+  const up = di.pts.filter(p => p.alt > -0.833);
+  if (up.length > 1) s += `<polyline points="${up.map(p => P(p.az, R * (1 - Math.max(0, p.alt) / 90)).map(f).join(',')).join(' ')}" fill="none" stroke="#f0a500" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`;
+  for (const p of di.pts) if (p.m % 60 === 0 && p.alt > 0) {
+    const r = R * (1 - p.alt / 90), [x, y] = P(p.az, r), [lx, ly] = P(p.az, Math.max(0, r - 16));
+    s += `<circle cx="${f(x)}" cy="${f(y)}" r="3.5" fill="#fff" stroke="#f0a500" stroke-width="2"/><text x="${f(lx)}" y="${f(ly)}" text-anchor="middle" dominant-baseline="central" font-size="11" fill="#7a4b00">${p.m / 60}h</text>`;
+  }
+  const sp = sunPos(new Date(dayStart().valueOf() + m * 60e3), focus.lat, focus.lon);
+  if (sp.alt > -0.833) {
+    const [x, y] = P(sp.az, R * (1 - Math.max(0, sp.alt) / 90)), [sx, sy] = P(sp.az + 180, R * 0.45);
+    s += `<line x1="${f(c.x)}" y1="${f(c.y)}" x2="${f(sx)}" y2="${f(sy)}" stroke="#16303f" stroke-opacity=".6" stroke-width="3" stroke-dasharray="2 5" stroke-linecap="round"/>`;
+    const [tx, ty] = P(sp.az + 180, R * 0.45 + 14);
+    s += `<text x="${f(tx)}" y="${f(ty)}" text-anchor="middle" dominant-baseline="central" font-size="11" fill="#16303f">sombra</text>`;
+    s += `<line x1="${f(c.x)}" y1="${f(c.y)}" x2="${f(x)}" y2="${f(y)}" stroke="#ffb800" stroke-width="2"/>`;
+    s += `<circle cx="${f(x)}" cy="${f(y)}" r="16" fill="#ffd23f" fill-opacity=".35"/><circle cx="${f(x)}" cy="${f(y)}" r="10" fill="#ffd23f" stroke="#fff" stroke-width="2.5"/>`;
+  } else {
+    const [x, y] = P(sp.az, R);
+    s += `<circle cx="${f(x)}" cy="${f(y)}" r="8" fill="#fff" stroke="#888" stroke-width="2" stroke-dasharray="3 3"/>`;
+  }
+  svg.innerHTML = s;
+}
+
 /* ---------- laço de animação ---------- */
 let shown = null, lastSheet = 0;
 function frame() {
@@ -311,7 +433,7 @@ function frame() {
   $('cN').setAttribute('transform', `rotate(${B} 0 -27)`);
   if (point) {
     const d = point.dir[hi];
-    $('cWind').style.display = '';
+    $('cWind').style.display = mode === 'sun' ? 'none' : '';
     $('cWind').setAttribute('transform', `rotate(${d - B})`);
     $('sArrow').setAttribute('transform', `rotate(${d - B})`);
     if (focus) {
@@ -321,8 +443,9 @@ function frame() {
       tip.innerHTML = `<svg viewBox="-20 -20 40 40"><g transform="rotate(${d - B})"><path d="M0 -15 L0 8" stroke="#7fd1ff" stroke-width="4" stroke-linecap="round"/><path d="M0 16 L-7 5 L7 5 Z" fill="#7fd1ff"/></g></svg>${fmt(point.spd[hi])} ${unit}`;
     }
   }
-  if (th != null && focus && focus.mine && performance.now() - lastSheet > 600) { lastSheet = performance.now(); renderSheet(); }
-  stepParts();
+  if (th != null && focus && focus.mine && performance.now() - lastSheet > 600) { lastSheet = performance.now(); if (mode === 'sun') renderSun(); else renderSheet(); }
+  if (mode === 'sun') { drawSun(); if (tMin == null && performance.now() - lastSheet > 30e3) { lastSheet = performance.now(); renderSun(); } }
+  else stepParts();
   moving = false;
   requestAnimationFrame(frame);
 }
@@ -335,7 +458,7 @@ function placeLayers() {
   if (heat.parentNode !== cc) { mc.after(heat); heat.after(cv); }
 }
 map.on('load', () => { placeLayers(); resetParts(); loadGrid(true); requestAnimationFrame(frame); });
-map.on('move', () => { moving = true; drawHeat(); });
+map.on('move', () => { moving = true; if (mode !== 'sun') drawHeat(); });
 map.on('moveend', () => loadGrid(false));
 map.on('resize', () => { placeLayers(); resetParts(); drawHeat(); });
 map.on('dragstart', () => { track = false; });
@@ -403,6 +526,7 @@ function backToMe() {
   if (me) { focus = { lat: me.lat, lon: me.lon, mine: true }; renderSheet(); }
   else if (focus && !focus.mine) focus.provisional = true;
 }
+setMode(mode);
 if (!isSecureContext) note('Abra esta página por https:// para usar GPS e bússola.');
 else note('Procurando sua localização…');
 locateMe();

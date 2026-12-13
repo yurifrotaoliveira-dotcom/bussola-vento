@@ -67,6 +67,24 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #msg:empty{display:none}
 #foot{font-size:11px;color:var(--mute);margin-top:6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 #foot a{color:inherit}
+#modes{display:flex;background:var(--panel2);border-radius:16px;padding:3px;flex:none}
+#modes button{min-height:30px;padding:0 12px;border-radius:13px;font-size:14px;font-weight:700;color:var(--mute)}
+#modes button[aria-selected=true]{background:var(--ink);color:var(--panel)}
+body.sun #bar,body.sun #unit,body.sun #heat,body.sun #parts,body.sun #tip{display:none!important}
+body:not(.sun) #sunsvg{display:none}
+#sunsvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#sunsvg text{font-family:Archivo,system-ui,sans-serif;font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:3px}
+.srow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 8px}
+.sbox{background:var(--panel2);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;font-size:13px;color:var(--mute)}
+.sbox b{font-size:22px;color:var(--ink);font-stretch:108%;line-height:1.15}
+.sbox.rise{box-shadow:inset 0 3px 0 #ff9f1c}.sbox.set{box-shadow:inset 0 3px 0 #d9468c}
+#sNow{font-size:15px}#sNow b{color:#ffd23f}
+#sRel{font-size:13px;color:var(--mute);min-height:18px}
+.stime{display:flex;align-items:center;gap:6px;margin-top:8px}
+.stime button{min-height:40px;min-width:40px;border-radius:20px;background:var(--panel2);font-weight:700;font-size:15px;padding:0 10px}
+#tSlider{flex:1;accent-color:#ffd23f;height:40px}
+#tLab{font-variant-numeric:tabular-nums;font-size:17px;min-width:3em;text-align:right}
+@media (max-width:420px){#legend{gap:6px}#modes button{padding:0 9px}#legend .bar{padding:0 6px;font-size:12px}}
 .maplibregl-ctrl-attrib{font-size:10px}
 @media (min-width:700px){#sheet{position:absolute;left:12px;bottom:12px;width:400px;border-radius:18px;margin:0}#app{flex-direction:column}}
 </style>
@@ -74,6 +92,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 <body>
 <div id="app">
   <div id="legend">
+    <div id="modes" role="tablist"><button role="tab" data-m="wind" aria-selected="true">Vento</button><button role="tab" data-m="sun" aria-selected="false">Sol</button></div>
     <div class="bar" id="bar"></div>
     <button id="unit" aria-label="Trocar unidade">km/h</button>
   </div>
@@ -82,6 +101,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     <canvas id="heat"></canvas>
     <canvas id="parts"></canvas>
     <div id="tip"></div>
+    <svg id="sunsvg" aria-label="Trajetória do sol"></svg>
     <button id="enable" hidden>Ativar bússola</button>
     <button id="compass" class="fab" aria-label="Alternar mapa seguindo a bússola">
       <svg viewBox="-50 -50 100 100" aria-hidden="true">
@@ -106,6 +126,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
       <div><div id="coords">Procurando localização…</div><div id="place"></div></div>
       <button id="copy">Copiar</button>
     </div>
+    <div id="windInfo">
     <div id="now">
       <div class="arrow"><svg viewBox="-20 -20 40 40" aria-hidden="true"><g id="sArrow"><path d="M0 -15 L0 8" stroke="#7fd1ff" stroke-width="4" stroke-linecap="round"/><path d="M0 16 L-7 5 L7 5 Z" fill="#7fd1ff"/></g></svg></div>
       <div><div id="dirtxt">Carregando vento…</div><div id="reltxt"></div></div>
@@ -115,11 +136,28 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
       <button id="play" aria-label="Animar previsão"><svg viewBox="0 0 24 24" id="playIco"><path d="M7 4v16l13-8z" fill="#fff"/></svg></button>
       <div id="hours" role="listbox" aria-label="Horário da previsão"></div>
     </div>
-    <div id="foot"><span id="upd"></span><span>Vento: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · Mapa: <a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="simples.html">versão simples</a></span></div>
+    </div>
+    <div id="sunInfo" hidden>
+      <div class="srow">
+        <div class="sbox rise"><span class="k">Nasce</span><b id="sRise">–</b><span id="sRiseDir">–</span></div>
+        <div class="sbox set"><span class="k">Se põe</span><b id="sSet">–</b><span id="sSetDir">–</span></div>
+        <div class="sbox"><span class="k">Dia</span><b id="sLen">–</b><span id="sNoon">–</span></div>
+      </div>
+      <div id="sNow">–</div>
+      <div id="sRel"></div>
+      <div class="stime">
+        <button id="dPrev" aria-label="Dia anterior">‹</button>
+        <button id="dDay">hoje</button>
+        <button id="dNext" aria-label="Próximo dia">›</button>
+        <input type="range" id="tSlider" min="0" max="1439" step="5" aria-label="Hora do dia">
+        <b id="tLab">–</b>
+      </div>
+    </div>
+    <div id="foot"><span id="upd"></span><span>Sol: cálculo local · Vento: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · Mapa: <a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="simples.html">versão simples</a></span></div>
   </div>
 </div>
 <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
 <script src="wmm.js"></script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
