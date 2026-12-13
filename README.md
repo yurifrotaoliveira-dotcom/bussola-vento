@@ -1,5 +1,8 @@
-# Bússola do vento
+# Mapa do vento
 
-Página para celular que mostra a localização atual, uma bússola que gira com o aparelho e a direção prevista do vento (Open-Meteo), com correção da declinação magnética (WMM2025).
+App para celular com mapa, camada de vento animada e colorida pela velocidade (Open-Meteo), linha do tempo da previsão e bússola que gira o mapa junto com o aparelho. Corrige a declinação magnética (WMM2025).
+
+- `index.html` + `app.js`: o mapa (MapLibre + OpenFreeMap).
+- `simples.html`: a versão só com bússola.
 
 Abra pelo endereço do GitHub Pages; GPS e bússola exigem https.

@@ -2,329 +2,124 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0e0e0e" media="(prefers-color-scheme: dark)">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#16303f">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Bússola do vento</title>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Mapa do vento</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e3e3e3,#2a2a2a);--card:light-dark(#f5f5f5,#191919);--red:#e4002b;--wind:light-dark(#0047ff,#4d8bff)}
+:root{--panel:#16303f;--panel2:#21445a;--ink:#f3f7fa;--mute:#a9bccb;--acc:#ff5a3c;--me:#1f8bff}
 *{box-sizing:border-box;min-width:0}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-main{max-width:560px;margin:0 auto;padding:14px 16px 32px}
-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-top:6px solid var(--ink);padding-top:10px}
-h1{font-size:22px;line-height:1.05;margin:0;font-weight:800;font-stretch:112%}
-#loc{margin:4px 0 0;color:var(--mute);font-size:14px}
-#loc b{color:var(--ink);font-weight:600}
-button{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border-radius:22px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
-button.main{background:var(--ink);color:var(--bg)}
-button:focus-visible,a:focus-visible{outline:3px solid var(--wind);outline-offset:2px}
-#refresh{padding:0 12px;flex:none}
-.dial{position:relative;margin:14px auto 6px;width:min(100%,440px);aspect-ratio:1}
-svg{display:block;width:100%;height:100%;overflow:visible}
-.dial text{font-family:Archivo,system-ui,sans-serif}
-#enable{position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);white-space:nowrap}
-.read{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:end;border-top:2px solid var(--ink);padding-top:12px;margin-top:18px}
-.big{font-size:40px;line-height:1.05;font-weight:800;font-stretch:112%;margin:0}
-.big small{font-size:18px;font-weight:600;font-stretch:100%}
-.spd{text-align:right}
-.lbl{font-size:13px;color:var(--mute);margin:0}
-#rel{grid-column:1/-1;margin:6px 0 0;font-size:17px}
-#rel b{color:var(--wind)}
-.facing{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:var(--mute);margin-top:10px;flex-wrap:wrap}
-.facing b{color:var(--ink)}
-h2{font-size:17px;margin:26px 0 6px;font-weight:800;font-stretch:112%}
-#hours{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}
-#hours li{display:grid;grid-template-columns:3.2em 28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
-#hours li.now{font-weight:700}
-#hours .t{color:var(--mute);font-variant-numeric:tabular-nums}
-#hours .s{text-align:right;font-variant-numeric:tabular-nums}
-#hours svg{width:24px;height:24px}
-.bar{height:6px;background:var(--wind);border-radius:3px;margin-top:3px;opacity:.85}
-#msg{margin:12px 0 0;padding:10px 12px;border-left:4px solid var(--red);background:var(--card);font-size:14px}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--panel);color:var(--ink);font:16px/1.4 Archivo,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+#legend{flex:none;padding:calc(env(safe-area-inset-top) + 6px) 12px 6px;background:var(--panel);display:flex;align-items:center;gap:10px}
+#legend .bar{flex:1;height:24px;border-radius:12px;position:relative;display:flex;justify-content:space-between;align-items:center;padding:0 10px;font-size:13px;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+#unit{font-size:13px;font-weight:700;background:var(--panel2);border-radius:12px;padding:3px 10px;min-height:30px}
+#mapwrap{position:relative;flex:1}
+#map{position:absolute;inset:0}
+#heat,#parts{position:absolute;left:0;top:0;pointer-events:none}
+#heat{opacity:.75;mix-blend-mode:multiply}
+.fab{position:absolute;right:12px;width:52px;height:52px;border-radius:50%;background:var(--panel);display:grid;place-items:center;box-shadow:0 3px 10px rgba(0,0,0,.3)}
+.fab svg{width:24px;height:24px}
+#compass{top:12px;width:76px;height:76px}
+#compass svg{width:70px;height:70px}
+#compass small{position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:700;background:var(--panel);border-radius:8px;padding:1px 7px;white-space:nowrap}
+#locate{top:112px}
+#enable{position:absolute;top:12px;left:12px;background:var(--acc);color:#fff;font-weight:700;border-radius:24px;padding:0 16px;min-height:44px;box-shadow:0 3px 10px rgba(0,0,0,.3)}
+#tip{position:absolute;left:50%;top:40%;transform:translate(-50%,-100%);background:var(--panel);border-radius:18px;padding:6px 14px;font-weight:700;font-size:16px;display:none;align-items:center;gap:8px;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.3);pointer-events:none}
+#tip svg{width:20px;height:20px}
+.me{width:64px;height:64px;position:relative;pointer-events:none}
+.me .cone{position:absolute;inset:0;background:conic-gradient(from -30deg at 50% 50%,rgba(31,139,255,.45) 0 60deg,transparent 60deg);border-radius:50%;-webkit-mask:radial-gradient(circle,#000 0 70%,transparent 71%);mask:radial-gradient(circle,#000 0 70%,transparent 71%);display:none}
+.me.has .cone{display:block}
+.me .dot{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px;border-radius:50%;background:var(--me);border:3px solid #fff;box-shadow:0 0 0 6px rgba(31,139,255,.2)}
+.pin{width:14px;height:14px;border-radius:50%;background:var(--acc);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+#sheet{flex:none;background:var(--panel);border-radius:18px 18px 0 0;margin-top:-18px;position:relative;z-index:2;padding:14px 16px calc(env(safe-area-inset-bottom) + 10px)}
+#where{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#coords{font-size:17px;font-weight:700;font-stretch:108%;font-variant-numeric:tabular-nums}
+#place{font-size:13px;color:var(--mute)}
+#copy{font-size:13px;color:var(--mute);min-height:36px;padding:0 4px;text-decoration:underline}
+#now{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;margin:10px 0 8px}
+#now .arrow{width:46px;height:46px;border-radius:50%;background:var(--panel2);display:grid;place-items:center}
+#now .arrow svg{width:34px;height:34px}
+#dirtxt{font-size:15px}
+#dirtxt b{font-size:19px}
+#reltxt{font-size:13px;color:var(--mute)}
+#spd{text-align:right;font-size:32px;font-weight:800;font-stretch:112%;line-height:1}
+#spd small{display:block;font-size:12px;font-weight:600;color:var(--mute);font-stretch:100%}
+#tl{display:flex;gap:10px;align-items:center}
+#play{flex:none;width:44px;height:44px;border-radius:50%;background:var(--panel2);display:grid;place-items:center}
+#play svg{width:20px;height:20px}
+#hours{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x proximity;gap:2px;padding-bottom:4px;scrollbar-width:none}
+#hours::-webkit-scrollbar{display:none}
+.h{flex:none;width:48px;text-align:center;scroll-snap-align:start;border-radius:10px;padding:4px 0 6px;font-variant-numeric:tabular-nums}
+.h .d{font-size:11px;color:var(--mute);height:15px;white-space:nowrap}
+.h .t{font-size:15px;font-weight:600}
+.h .c{height:5px;border-radius:3px;margin:4px 4px 0}
+.h[aria-selected=true]{background:var(--panel2)}
+.h[aria-selected=true] .t{font-weight:800}
+#msg{position:absolute;left:12px;right:76px;bottom:28px;background:var(--panel);border-left:4px solid var(--acc);border-radius:8px;padding:8px 12px;font-size:14px;box-shadow:0 3px 10px rgba(0,0,0,.3)}
 #msg:empty{display:none}
-footer{margin-top:26px;font-size:13px;color:var(--mute)}
-footer p{margin:4px 0}
-footer a{color:inherit}
-label.opt{display:flex;gap:10px;align-items:center;min-height:44px;font-size:14px;color:var(--ink)}
-label.opt input{width:20px;height:20px}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+#foot{font-size:11px;color:var(--mute);margin-top:6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#foot a{color:inherit}
+.maplibregl-ctrl-attrib{font-size:10px}
+@media (min-width:700px){#sheet{position:absolute;left:12px;bottom:12px;width:400px;border-radius:18px;margin:0}#app{flex-direction:column}}
 </style>
 </head>
 <body>
-<main>
-<header>
-  <div>
-    <h1>Bússola do vento</h1>
-    <p id="loc">Procurando sua localização…</p>
+<div id="app">
+  <div id="legend">
+    <div class="bar" id="bar"></div>
+    <button id="unit" aria-label="Trocar unidade">km/h</button>
   </div>
-  <button id="refresh" aria-label="Atualizar previsão">Atualizar</button>
-</header>
-
-<div class="dial">
-  <svg viewBox="-170 -170 340 340" role="img" aria-label="Bússola com a direção do vento">
-    <circle r="168" fill="var(--card)"/>
-    <g id="rose"></g>
-    <path d="M0 -170 L-10 -152 L10 -152 Z" fill="var(--ink)"/>
-    <circle r="5" fill="var(--ink)"/>
-  </svg>
-  <button id="enable" class="main" hidden>Ativar bússola</button>
-</div>
-
-<div class="read">
-  <div>
-    <p class="lbl">O vento vem de</p>
-    <p class="big" id="from">–</p>
-    <p class="lbl" id="to">e sopra para –</p>
+  <div id="mapwrap">
+    <div id="map"></div>
+    <canvas id="heat"></canvas>
+    <canvas id="parts"></canvas>
+    <div id="tip"></div>
+    <button id="enable" hidden>Ativar bússola</button>
+    <button id="compass" class="fab" aria-label="Alternar mapa seguindo a bússola">
+      <svg viewBox="-50 -50 100 100" aria-hidden="true">
+        <circle r="46" fill="#21445a"/>
+        <g id="cRose">
+          <path d="M0 -40 L9 0 L-9 0 Z" fill="#ff5a3c"/>
+          <path d="M0 40 L9 0 L-9 0 Z" fill="#c9d6e0"/>
+          <text y="-27" text-anchor="middle" font-size="13" font-weight="800" fill="#fff" dominant-baseline="central" id="cN">N</text>
+        </g>
+        <g id="cWind" style="display:none"><path d="M0 -44 L0 30" stroke="#7fd1ff" stroke-width="5" stroke-linecap="round"/><path d="M0 44 L-9 28 L9 28 Z" fill="#7fd1ff"/></g>
+        <circle r="4" fill="#fff"/>
+      </svg>
+      <small id="cMode">norte</small>
+    </button>
+    <button id="locate" class="fab" aria-label="Centralizar na minha posição">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 21 3l-8 18-2-8z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>
+    </button>
+    <div id="msg"></div>
   </div>
-  <div class="spd">
-    <p class="lbl">Velocidade</p>
-    <p class="big" id="speed">–<small> km/h</small></p>
-    <p class="lbl" id="gust">rajadas –</p>
+  <div id="sheet">
+    <div id="where">
+      <div><div id="coords">Procurando localização…</div><div id="place"></div></div>
+      <button id="copy">Copiar</button>
+    </div>
+    <div id="now">
+      <div class="arrow"><svg viewBox="-20 -20 40 40" aria-hidden="true"><g id="sArrow"><path d="M0 -15 L0 8" stroke="#7fd1ff" stroke-width="4" stroke-linecap="round"/><path d="M0 16 L-7 5 L7 5 Z" fill="#7fd1ff"/></g></svg></div>
+      <div><div id="dirtxt">Carregando vento…</div><div id="reltxt"></div></div>
+      <div id="spd">–<small>rajadas –</small></div>
+    </div>
+    <div id="tl">
+      <button id="play" aria-label="Animar previsão"><svg viewBox="0 0 24 24" id="playIco"><path d="M7 4v16l13-8z" fill="#fff"/></svg></button>
+      <div id="hours" role="listbox" aria-label="Horário da previsão"></div>
+    </div>
+    <div id="foot"><span id="upd"></span><span>Vento: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · Mapa: <a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="simples.html">versão simples</a></span></div>
   </div>
-  <p id="rel"></p>
 </div>
-<div class="facing">
-  <span>Você está virado para <b id="head">–</b></span>
-  <span id="declTxt"></span>
-</div>
-
-<p id="msg"></p>
-
-<h2>Próximas horas</h2>
-<ul id="hours"><li><span class="t">…</span></li></ul>
-
-<footer>
-  <label class="opt"><input type="checkbox" id="useDecl" checked> Corrigir para o norte verdadeiro (declinação magnética)</label>
-  <p>A seta azul vai do lado de onde o vento vem (marcado “DE”) para o lado para onde ele sopra. O N vermelho aponta para o norte verdadeiro.</p>
-  <p>Previsão: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, vento a 10 m. <span id="upd"></span></p>
-  <p>Para a bússola ficar precisa, segure o celular deitado e longe de metais e ímãs. Se ela parecer errada, faça um “8” no ar com o celular para calibrar.</p>
-</footer>
-</main>
-<script>
-(()=>{var b=(t,h)=>()=>(h||t((h={exports:{}}).exports,h),h.exports);var E=b((dt,S)=>{var B=q();S.exports=C;function C(t){this.x=t.x,this.y=t.y,this.z=t.z}C.prototype.toGeodetic=function(t){var h=this.z<0?-t.b:t.b,e=this.x,i=this.y,a=this.z,c=Math.sqr(e*e+i*i),r=(h*a-(t.a*t.a-h*h))/(t.a*c),d=(h*a+(t.a*t.a-h*h))/(t.a*c),s=4/3*(r*d+1),f=2*(r*r+d*d),l=s*s*s+f*f,o;l>0?o=Math.pow(Math.sqrt(l)-f,1/3)-Math.pow(Math.sqrt(l)+f,1/3):o=2*Math.sqrt(-s)*Math.cos(Math.acos(f/(s*Math.sqrt(-s)))/3),o*o<Math.abs(s)&&(o=-(o*o*o+2*f)/3*s);var n=(Math.sqrt(r*r+o)+r)/2,_=Math.sqrt(n*n+(d-o*n)/(2*n-r))-n,v=Math.atan(t.a*(1-_*_)/(2*h*_)),m=Math.atan2(i,e);m<0&&(m+=2*Math.PI);var M=(c-t.a*_)*Math.cos(v)+(a-h)*Math.sin(v),u=m*Math.PI/180;return u>180&&(u-=360),new B({lambda:u,phi:v*Math.PI/180,height_above_ellipsoid:M,ellipsoid:t})}});var G=b((ct,D)=>{D.exports=J;function J(t,h){var e=Math.sin(Math.PI/180*t.phig),i;h<=16||1-Math.abs(e)<1e-10?i=K(e,h):i=N(e,h),this.pcup=i.pcup,this.dpcup=i.dpcup}function K(t,h){var e,i,a,c,r,d,s,f,l=[1],o=[1],n=[0];for(i=Math.sqrt((1-t)*(1+t)),f=(h+1)*(h+2)/2,a=1;a<=h;a++)for(c=0;c<=a;c++)r=a*(a+1)/2+c,a==c?(d=(a-1)*a/2+c-1,o[r]=i*o[d],n[r]=i*n[d]+t*o[d]):a==1&&c==0?(d=(a-1)*a/2+c,o[r]=t*o[d],n[r]=t*n[d]-i*o[d]):a>1&&a!=c&&(d=(a-2)*(a-1)/2+c,s=(a-1)*a/2+c,c>a-2?(o[r]=t*o[s],n[r]=t*n[s]-i*o[s]):(e=((a-1)*(a-1)-c*c)/((2*a-1)*(2*a-3)),o[r]=t*o[s]-e*o[d],n[r]=t*n[s]-i*o[s]-e*n[d]));for(a=1;a<=h;a++)for(r=a*(a+1)/2,d=(a-1)*a/2,l[r]=l[d]*(2*a-1)/a,c=1;c<=a;c++)r=a*(a+1)/2+c,d=a*(a+1)/2+c-1,l[r]=l[d]*Math.sqrt((a-c+1)*(c==1?2:1)/(a+c));for(a=1;a<=h;a++)for(c=0;c<=a;c++)r=a*(a+1)/2+c,o[r]*=l[r],n[r]*=-l[r];return{pcup:o,dpcup:n}}function N(t,h){if(Math.abs(t)==1)throw new Error("Error in PcupHigh: derivative cannot be calculated at poles");var e,i,a,c=(h+1)*(h+2)/2,r=[],d=[],s=[],f=1e-280;for(e=0;e<=2*h+1;++e)s[e]=Math.sqrt(e);for(a=2,e=0;e<=h;e++){for(a++,r[a]=(2*e-1)/e,d[a]=(e-1)/e,i=1;i<=e-2;i++)a++,r[a]=(2*e-1)/s[e+i]/s[e-i],d[a]=s[e-i-1]*s[e+i-1]/s[e+i]/s[e-i];a+=2}var l=Math.sqrt((1-t)*(1+t)),o,n=t,_=1,v=[1,n],m=[0,l];if(h==0)throw new Error("Error in PcupHigh: n_max must be greater than 0");for(a=1,e=2;e<=h;e++)a=a+e,o=r[a]*t*n-d[a]*_,v[a]=o,m[a]=e*(n-t*o)/l,_=n,n=o;for(var M=s[2]*f,u=1/f,p=0,i=1;i<=h-1;++i)for(u*=l,p=p+i+1,M=M*s[2*i+1]/s[2*i],v[p]=M*u/s[2*i+1],m[p]=-(i*t*v[p]/l),_=M/s[2*i+1],a=p+i+1,n=t*s[2*i+1]*_,v[a]=n*u,m[a]=(_*u*s[2*i+1]-t*(i+1)*v[a])/l,e=i+2;e<=h;++e)a=a+e,o=t*r[a]*n-d[a]*_,v[a]=o*u,m[a]=(s[e+i]*s[e-i]*n*u-e*t*v[a])/l,_=n,n=o;return u=u*l,p=p+i+1,M=M/s[2*h],v[p]=M*u,m[p]=-h*t*v[p]/l,{pcup:v,dpcup:m}}});var T=b((nt,V)=>{var Q=E(),R=G();V.exports=z;function z(t){this.lambda=t.lambda,this.phig=t.phig,this.r=t.r}z.prototype.toCartesian=function(){var t=this.phig*Math.PI/180,h=this.lambda*Math.PI/180;return new Q({x:this.r*cos(t)*cos(h),y:this.r*cos(t)*sin(h),z:this.r*sin(t)})};z.prototype.toGeodetic=function(t){return this.toCartesian().toGeodetic(t)};z.prototype.getHarmonicVariables=function(t,h){var e,i,a=Math.cos(Math.PI/180*this.lambda),c=Math.sin(Math.PI/180*this.lambda),r=[1,a],d=[0,c],s=[t.re/this.r*(t.re/this.r)];for(i=1;i<=h;i++)s[i]=s[i-1]*(t.re/this.r);for(e=2;e<=h;e++)r[e]=r[e-1]*a-d[e-1]*c,d[e]=r[e-1]*c+d[e-1]*a;return{relative_radius_power:s,cos_mlambda:r,sin_mlambda:d}};z.prototype.getLegendreFunction=function(t){return new R(this,t)}});var H=b((lt,F)=>{F.exports=X;function X(t){t=t||{a:6378.137,b:6356.7523142,fla:1/298.257223563,re:6371.2},this.a=t.a,this.b=t.b,this.fla=t.fla,this.re=t.re,this.eps=Math.sqrt(1-this.b*this.b/(this.a*this.a)),this.epssq=this.eps*this.eps}});var q=b((vt,L)=>{var $=T(),tt=H();L.exports=x;function x(t){this.options=t,this.lambda=t.lambda||t.lon,this.phi=t.phi||t.lat,this.height_above_ellipsoid=t.height_above_ellipsoid||0,this.ellipsoid=t.ellipsoid||new tt}x.prototype.toSpherical=function(){var t=this.ellipsoid,h=Math.cos(this.phi*Math.PI/180),e=Math.sin(this.phi*Math.PI/180),i=t.a/Math.sqrt(1-t.epssq*e*e),a=(i+this.height_above_ellipsoid)*h,c=(i*(1-t.epssq)+this.height_above_ellipsoid)*e,r=Math.sqrt(a*a+c*c);return new $({r,phig:180/Math.PI*Math.asin(c/r),lambda:this.lambda})};x.prototype.clone=function(){return new x(this.options)}});var U=b((ft,k)=>{k.exports=g;function g(t){this.x=t.x,this.y=t.y,this.z=t.z,this.h=t.h,this.f=t.f,this.incl=t.incl,this.decl=t.decl,this.gv=t.gv,this.xdot=t.xdot,this.ydot=t.ydot,this.zdot=t.zdot,this.hdot=t.hdot,this.fdot=t.fdot,this.incldot=t.incldot,this.decldot=t.decldot,this.gvdot=t.gvdot}g.prototype.clone=function(){return new g(this)};g.prototype.scale=function(t){return new g({x:this.x*t,y:this.y*t,z:this.z*t,h:this.h*t,f:this.f*t,incl:this.incl*t,decl:this.decl*t,gv:this.gv*t,xdot:this.xdot*t,ydot:this.ydot*t,zdot:this.zdot*t,hdot:this.hdot*t,fdot:this.fdot*t,incldot:this.incldot*t,decldot:this.decldot*t,gvdot:this.gvdot*t})};g.prototype.subtract=function(t){return new g({x:this.x-t.x,y:this.y-t.y,z:this.z-t.z,h:this.h-t.h,f:this.f-t.f,incl:this.incl-t.incl,decl:this.decl-t.decl,gv:this.gv-t.gv,xdot:this.xdot-t.xdot,ydot:this.ydot-t.ydot,zdot:this.zdot-t.zdot,hdot:this.hdot-t.hdot,fdot:this.fdot-t.fdot,incldot:this.incldot-t.incldot,decldot:this.decldot-t.decldot,gvdot:this.gvdot-t.gvdot})};g.fromGeoMagneticVector=function(t){var h=t.bx,e=t.by,i=t.bz,a=Math.sqrt(h*h+e*e);return new g({x:h,y:e,z:i,h:a,f:Math.sqrt(a*a+i*i),decl:180/Math.PI*Math.atan2(e,h),incl:180/Math.PI*Math.atan2(i,a)})};g.fromSecularVariationVector=function(t){var h=t.bx,e=t.by,i=t.bz;return new g({xdot:h,ydot:e,zdot:i,hdot:(this.x*h+this.y*e)/this.h,fdot:(this.x*h+this.y*e+this.z*i)/this.f,decldot:180/Math.PI*(this.x*this.ydot-this.y*this.xdot)/(this.h*this.h),incldot:180/Math.PI*(this.h*this.zdot-this.z*this.hdot)/(this.f*this.f),gvdot:this.decldot})}});var O=b((_t,Z)=>{Z.exports=P;function P(t){this.bx=t.bx,this.by=t.by,this.bz=t.bz}P.prototype.rotate=function(t,h){var e=Math.PI/180*(t.phig-h.phi);return new P({bz:this.bx*Math.sin(e)+this.bz*Math.cos(e),bx:this.bx*Math.cos(e)-this.bz*Math.sin(e),by:this.by})}});var Y=b((ut,W)=>{var at=q(),et=U(),rt=O();W.exports=w;function w(t){this.epoch=t.epoch,this.start_date=new Date(t.start_date),this.end_date=new Date(t.end_date),this.name=t.name||"",this.main_field_coeff_g=t.main_field_coeff_g||[0],this.main_field_coeff_h=t.main_field_coeff_h||[0],this.secular_var_coeff_g=t.secular_var_coeff_g||[0],this.secular_var_coeff_h=t.secular_var_coeff_h||[0],this.n_max=t.n_max||0,this.n_max_sec_var=t.n_max_sec_var||0,this.num_terms=this.n_max*(this.n_max+1)/2+this.n_max}w.prototype.getTimedModel=function(t,h=!1){var e=t.getUTCFullYear(),i=(t.valueOf()-Date.UTC(e))/(1e3*3600*24*365),a=e+i,c=a-this.epoch;if(t<this.start_date||t>this.end_date)if(h)console.error("Model is only valid from "+this.start_date.toDateString()+" to "+this.end_date.toDateString());else throw new Error("Model is only valid from "+this.start_date.toDateString()+" to "+this.end_date.toDateString());for(var r=new w({epoch:this.epoch,n_max:this.n_max,n_max_sec_var:this.n_max_sec_var,name:this.name,start_date:this.start_date,end_date:this.end_date}),d=r.n_max_sec_var,s=d*(d+1)/2+d,f=1;f<=this.n_max;f++)for(var l=0;l<=f;l++){var o=f*(f+1)/2+l,n=this.main_field_coeff_h[o],_=this.main_field_coeff_g[o],v=this.secular_var_coeff_h[o],m=this.secular_var_coeff_g[o];o<=s?(r.main_field_coeff_h[o]=n+c*v,r.main_field_coeff_g[o]=_+c*m,r.secular_var_coeff_h[o]=v,r.secular_var_coeff_g[o]=m):(r.main_field_coeff_h[o]=n,r.main_field_coeff_g[o]=_)}return r};w.prototype.getSummation=function(t,h,e){var i=0,a=0,c=0,r,d,s,f,l=h.relative_radius_power,o=h.cos_mlambda,n=h.sin_mlambda,_=this.main_field_coeff_g,v=this.main_field_coeff_h;for(r=1;r<=this.n_max;r++)for(d=0;d<=r;d++)s=r*(r+1)/2+d,c-=l[r]*(_[s]*o[d]+v[s]*n[d])*(r+1)*t.pcup[s],a+=l[r]*(_[s]*n[d]-v[s]*o[d])*d*t.pcup[s],i-=l[r]*(_[s]*o[d]+v[s]*n[d])*t.dpcup[s];var m=Math.cos(Math.PI/180*e.phig);if(Math.abs(m)>1e-10)a=a/m;else{a=0;var M=1,u,p,y=[1],A=Math.sin(Math.PI/180*e.phig);for(r=1;r<=this.n_max;r++)s=r*(r+1)/2+1,u=M*(2*r-1)/r,p=u*Math.sqrt(2*r/(r+1)),M=u,r==1?y[r]=y[r-1]:(f=((r-1)*(r-1)-1)/((2*r-1)*(2*r-3)),y[r]=A*y[r-1]-f*y[r-2]),a+=l[r]*(_[s]*n[1]-v[s]*o[1])*y[r]*p}return new rt({bx:i,by:a,bz:c})};w.prototype.point=function(t){var h=t.length>2&&typeof t[2]=="number"?t[2]:0,e=new at({lat:t[0],lon:t[1],height_above_ellipsoid:h}),i=e.toSpherical(),a=i.getLegendreFunction(this.n_max),c=i.getHarmonicVariables(e.ellipsoid,this.n_max),r=this.getSummation(a,c,i),d=r.rotate(i,e);return et.fromGeoMagneticVector(d)}});var j=b((mt,it)=>{it.exports={main_field_coeff_g:[0,-29351.8,-1410.8,-2556.6,2951.1,1649.3,1361,-2404.1,1243.8,453.6,895,799.5,55.7,-281.1,12.1,-233.2,368.9,187.2,-138.7,-142,20.9,64.4,63.8,76.9,-115.7,-40.9,14.9,-60.7,79.5,-77,-8.8,59.3,15.8,2.5,-11.1,14.2,23.2,10.8,-17.5,2,-21.7,16.9,15,-16.8,.9,4.6,7.8,3,-.2,-2.5,-13.1,2.4,8.6,-8.7,-12.9,-1.3,-6.4,.2,2,-1,-.6,-.9,1.5,.9,-2.7,-3.9,2.9,-1.5,-2.5,2.4,-.6,-.1,-.6,-.1,1.1,-1,-.2,2.6,-2,-.2,.3,1.2,-1.3,.6,.6,.5,-.1,-.4,-.2,-1.3,-.7],main_field_coeff_h:[0,0,4545.4,0,-3133.6,-815.1,0,-56.6,237.5,-549.5,0,278.6,-133.9,212,-375.6,0,45.4,220.2,-122.9,43,106.1,0,-18.4,16.8,48.8,-59.8,10.9,72.7,0,-48.9,-14.4,-1,23.4,-7.4,-25.1,-2.3,0,7.1,-12.6,11.4,-9.7,12.7,.7,-5.2,3.9,0,-24.8,12.2,8.3,-3.3,-5.2,7.2,-.6,.8,10,0,3.3,0,2.4,5.3,-9.1,.4,-4.2,-3.8,.9,-9.1,0,0,2.9,-.6,.2,.5,-.3,-1.2,-1.7,-2.9,-1.8,-2.3,0,-1.3,.7,1,-1.4,0,.6,-.1,.8,.1,-1,.1,.2],secular_var_coeff_g:[0,12,9.7,-11.6,-5.2,-8,-1.3,-4.2,.4,-15.6,-1.6,-2.4,-6,5.6,-7,.6,1.4,0,.6,2.2,.9,-.2,-.4,.9,1.2,-.9,.3,.9,0,-.1,-.1,.5,-.1,-.8,-.8,.8,-.1,.2,0,.5,-.1,.3,.2,0,.2,0,-.1,.1,.3,-.3,0,.3,-.1,.1,-.1,.1,0,.1,.1,0,-.3,0,-.1,-.1,0,0,0,0,0,0,0,-.1,0,0,-.1,-.1,-.1,-.1,0,0,0,0,0,0,.1,0,0,0,-.1,0,-.1],secular_var_coeff_h:[0,0,-21.5,0,-27.7,-12.1,0,4,-.3,-4.1,0,-1.1,4.1,1.6,-4.4,0,-.5,2.2,.4,1.7,1.9,0,.3,-1.6,-.4,.9,.7,.9,0,.6,.5,-.8,0,-1,.6,-.2,0,-.2,.5,-.4,.4,-.5,-.6,.3,.2,0,-.3,.3,-.3,.3,.2,-.1,-.2,.4,.1,0,0,0,-.2,.1,-.1,.1,0,-.1,.2,0,0,0,.1,0,.1,0,0,.1,0,0,0,0,0,0,0,-.1,.1,0,0,0,0,0,0,0,-.1],n_max:12,n_max_sec_var:12,epoch:2025,name:"WMM-2025",start_date:"2024-11-13T03:00:00.000Z",end_date:"2029-11-13T03:00:00.000Z"}});var ht=Y(),st=j(),I;window.declinacao=function(t,h){return I||(I=new ht(st).getTimedModel(new Date,!1)),I.point([t,h]).decl};})();
-
-</script>
-<script>
-{
-const $ = id => document.getElementById(id);
-const PT16 = ['N','NNE','NE','ENE','L','ESE','SE','SSE','S','SSO','SO','OSO','O','ONO','NO','NNO'];
-const NOME8 = ['norte','nordeste','leste','sudeste','sul','sudoeste','oeste','noroeste'];
-const p16 = d => PT16[Math.round(((d % 360) + 360) % 360 / 22.5) % 16];
-const n8 = d => NOME8[Math.round(((d % 360) + 360) % 360 / 45) % 8];
-const norm = d => ((d % 360) + 360) % 360;
-const NS = 'http://www.w3.org/2000/svg';
-
-let pos = null, lastFetchPos = null, lastFetchAt = 0, wind = null;
-let magHeading = null, decl = 0, useDecl = true;
-let shown = 0, target = 0, hasCompass = false;
-
-try { useDecl = localStorage.getItem('useDecl') !== '0'; } catch (e) {}
-$('useDecl').checked = useDecl;
-
-/* ---------- desenho da rosa ---------- */
-function buildRose() {
-  let s = '';
-  for (let d = 0; d < 360; d += 5) {
-    const major = d % 30 === 0, card = d % 90 === 0;
-    const r1 = 158, r2 = card ? 138 : major ? 143 : 150;
-    s += `<line x1="0" y1="${-r1}" x2="0" y2="${-r2}" stroke="${d === 0 ? 'var(--red)' : 'var(--ink)'}" stroke-width="${card ? 3 : major ? 2 : 1}" transform="rotate(${d})"/>`;
-  }
-  const labels = [[0,'N',26,800],[45,'NE',15,700],[90,'L',24,800],[135,'SE',15,700],[180,'S',24,800],[225,'SO',15,700],[270,'O',24,800],[315,'NO',15,700]];
-  for (const [d, t, fs, fw] of labels) {
-    s += `<g transform="rotate(${d}) translate(0 -118)"><text class="lab" text-anchor="middle" dominant-baseline="central" font-size="${fs}" font-weight="${fw}" fill="${d === 0 ? 'var(--red)' : 'var(--ink)'}" data-d="${d}">${t}</text></g>`;
-  }
-  for (let d = 30; d < 360; d += 30) if (d % 90) s += `<g transform="rotate(${d}) translate(0 -97)"><text class="lab" text-anchor="middle" dominant-baseline="central" font-size="11" fill="var(--mute)" data-d="${d}">${d}</text></g>`;
-  s += `<circle r="132" fill="none" stroke="var(--line)" stroke-width="1"/>`;
-  // vento (desenhado apontando para baixo; girado pela direção de onde vem)
-  s += `<g id="wind" style="display:none">
-    <line x1="0" y1="-120" x2="0" y2="96" stroke="var(--wind)" stroke-width="9" stroke-linecap="round"/>
-    <path d="M0 124 L-22 88 L22 88 Z" fill="var(--wind)"/>
-    <g transform="translate(0 -138)"><circle r="17" fill="var(--wind)"/><text id="deTxt" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="800" fill="#fff">DE</text></g>
-  </g>`;
-  $('rose').innerHTML = s;
-}
-buildRose();
-
-/* ---------- animação suave da rosa ---------- */
-function frame() {
-  let diff = target - shown;
-  diff = ((diff + 540) % 360) - 180;
-  shown += Math.abs(diff) < 0.2 ? diff : diff * 0.18;
-  const rot = -shown;
-  $('rose').setAttribute('transform', `rotate(${rot.toFixed(2)})`);
-  // mantém as letras em pé
-  for (const t of document.querySelectorAll('#rose .lab')) t.setAttribute('transform', `rotate(${(-(+t.dataset.d) - rot).toFixed(2)})`);
-  const de = $('deTxt');
-  if (de && wind) de.setAttribute('transform', `rotate(${(-wind.dir - rot).toFixed(2)})`);
-  requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
-
-function trueHeading() {
-  if (magHeading == null) return null;
-  return norm(magHeading + (useDecl ? decl : 0));
-}
-
-function renderHeading() {
-  const h = trueHeading();
-  if (h == null) { $('head').textContent = !$('enable').hidden ? 'toque em “Ativar bússola”' : hasCompass ? '…' : 'sem bússola (N fixo para cima)'; return; }
-  target = h;
-  $('head').textContent = `${p16(h)} ${Math.round(h)}°`;
-  renderRel();
-}
-
-function renderRel() {
-  const h = trueHeading();
-  if (!wind) { $('rel').textContent = ''; return; }
-  if (h == null) { $('rel').innerHTML = `Vento do <b>${n8(wind.dir)}</b>, soprando em direção ao ${n8(wind.dir + 180)}.`; return; }
-  const r = norm(wind.dir - h);
-  const txt = ['de frente para você','pela sua frente-direita','pelo seu lado direito','por trás, à direita','pelas suas costas','por trás, à esquerda','pelo seu lado esquerdo','pela sua frente-esquerda'][Math.round(r / 45) % 8];
-  $('rel').innerHTML = `Do jeito que você está virado, o vento chega <b>${txt}</b>.`;
-}
-
-/* ---------- sensores de orientação ---------- */
-function screenAngle() {
-  return (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
-}
-let gotAbsolute = false;
-function onOrient(e, absolute) {
-  let h = null;
-  if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) {
-    h = e.webkitCompassHeading;                       // iOS: já é rumo magnético
-  } else if ((absolute || e.absolute) && e.alpha != null) {
-    h = 360 - e.alpha;                                 // Android: alpha absoluto
-  } else return;
-  if (absolute) gotAbsolute = true;
-  hasCompass = true;
-  magHeading = norm(h + screenAngle());
-  $('enable').hidden = true;
-  renderHeading();
-}
-let sensorsOn = false;
-function startSensors() {
-  if (sensorsOn) return; sensorsOn = true;
-  if ('ondeviceorientationabsolute' in window) {
-    window.addEventListener('deviceorientationabsolute', e => onOrient(e, true));
-  }
-  window.addEventListener('deviceorientation', e => { if (!gotAbsolute) onOrient(e, false); });
-}
-function watchdog() {
-  setTimeout(() => { if (!hasCompass && $('enable').hidden) { renderHeading(); note('Este aparelho não enviou dados de bússola. O norte fica fixo para cima e a seta continua correta em relação a ele.'); } }, 4000);
-}
-const needsPermission = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
-if (needsPermission) {
-  startSensors();  /* no Android os dados já chegam sem permissão; no iPhone só após o toque */
-  $('enable').hidden = false;
-  $('head').textContent = 'toque em “Ativar bússola”';
-  $('enable').addEventListener('click', async () => {
-    try {
-      const r = await DeviceOrientationEvent.requestPermission();
-      if (r === 'granted') { $('enable').hidden = true; renderHeading(); watchdog(); }
-      else note('Sem permissão para a bússola. No iPhone: Ajustes › Safari › Movimento e Orientação, e recarregue a página.');
-    } catch (err) { note('Não consegui ativar a bússola: ' + err.message); }
-  });
-} else if (typeof DeviceOrientationEvent !== 'undefined') {
-  startSensors(); watchdog();
-} else {
-  renderHeading();
-}
-
-/* ---------- mensagens ---------- */
-function note(t) { $('msg').textContent = t; }
-
-/* ---------- localização ---------- */
-function km(a, b) {
-  const R = 6371, r = Math.PI / 180;
-  const dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
-  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(x));
-}
-let placeName = '';
-function renderLoc() {
-  if (!pos) return;
-  const c = `${pos.lat.toFixed(5)}, ${pos.lon.toFixed(5)}`;
-  const acc = pos.acc ? ` · ±${Math.round(pos.acc)} m` : '';
-  const loc = $('loc');
-  loc.textContent = '';
-  if (placeName) { const b = document.createElement('b'); b.textContent = placeName; loc.append(b, document.createElement('br')); }
-  const a = document.createElement('a');
-  a.href = `https://www.google.com/maps?q=${pos.lat},${pos.lon}`;
-  a.target = '_blank'; a.rel = 'noopener'; a.style.color = 'inherit';
-  a.textContent = c;
-  loc.append(a, acc);
-}
-async function geocode() {
-  try {
-    const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${pos.lat}&longitude=${pos.lon}&localityLanguage=pt`);
-    const j = await r.json();
-    placeName = [j.locality || j.city, j.principalSubdivisionCode ? j.principalSubdivisionCode.split('-').pop() : j.principalSubdivision].filter(Boolean).join(' – ');
-    renderLoc();
-  } catch (e) {}
-}
-function onPos(p) {
-  pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
-  try { decl = window.declinacao(pos.lat, pos.lon); } catch (e) { decl = 0; }
-  $('declTxt').textContent = `Declinação aqui: ${Math.abs(decl).toFixed(1)}° ${decl < 0 ? 'O' : 'L'}`;
-  renderLoc();
-  renderHeading();
-  if (!lastFetchPos || km(lastFetchPos, pos) > 2 || Date.now() - lastFetchAt > 10 * 60e3) {
-    if (!lastFetchPos || km(lastFetchPos, pos) > 2) geocode();
-    loadWind();
-  }
-}
-function onPosErr(err) {
-  const m = { 1: 'Você não permitiu o acesso à localização. Libere nas configurações do navegador para este site e recarregue.', 2: 'Não foi possível obter a localização agora. Confira se o GPS está ligado.', 3: 'A localização demorou demais. Tentando de novo…' };
-  note(m[err.code] || 'Erro de localização: ' + err.message);
-}
-if (!window.isSecureContext) note('Esta página precisa ser aberta por um endereço https:// para usar GPS e bússola.');
-if ('geolocation' in navigator) {
-  navigator.geolocation.watchPosition(onPos, onPosErr, { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 });
-} else note('Este navegador não oferece localização.');
-
-/* ---------- vento ---------- */
-function arrowSvg(dir) {
-  return `<svg viewBox="-12 -12 24 24" aria-hidden="true"><g transform="rotate(${dir})"><line x1="0" y1="-9" x2="0" y2="5" stroke="var(--wind)" stroke-width="2.5" stroke-linecap="round"/><path d="M0 11 L-5 3 L5 3 Z" fill="var(--wind)"/></g></svg>`;
-}
-async function loadWind() {
-  if (!pos) return;
-  lastFetchPos = { ...pos }; lastFetchAt = Date.now();
-  $('upd').textContent = 'Atualizando…';
-  const v = 'wind_speed_10m,wind_direction_10m,wind_gusts_10m';
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${pos.lat.toFixed(4)}&longitude=${pos.lon.toFixed(4)}&current=${v}&hourly=${v}&forecast_hours=13&timezone=auto&wind_speed_unit=kmh`;
-  try {
-    const r = await fetch(url);
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const j = await r.json();
-    const c = j.current;
-    wind = { dir: +c.wind_direction_10m, spd: +c.wind_speed_10m, gust: +c.wind_gusts_10m };
-    const g = $('wind'); g.style.display = ''; g.setAttribute('transform', `rotate(${wind.dir})`);
-    $('from').textContent = `${p16(wind.dir)} ${Math.round(wind.dir)}°`;
-    $('to').textContent = `e sopra para ${p16(wind.dir + 180)} (${n8(wind.dir + 180)})`;
-    $('speed').firstChild.textContent = Math.round(wind.spd);
-    $('gust').textContent = `rajadas até ${Math.round(wind.gust)} km/h`;
-    renderRel();
-    const h = j.hourly, max = Math.max(10, ...h.wind_gusts_10m.map(Number));
-    $('hours').innerHTML = h.time.map((t, i) => {
-      const d = +h.wind_direction_10m[i], s = +h.wind_speed_10m[i], gu = +h.wind_gusts_10m[i];
-      return `<li class="${i === 0 ? 'now' : ''}"><span class="t">${String(t).slice(11, 16)}</span>${arrowSvg(d)}<span>de ${p16(d)} <span class="lbl" style="display:inline">${Math.round(d)}°</span><div class="bar" style="width:${(s / max * 100).toFixed(1)}%"></div></span><span class="s">${Math.round(s)} <span class="lbl" style="display:inline">/ ${Math.round(gu)}</span></span></li>`;
-    }).join('');
-    const now = new Date();
-    $('upd').textContent = `Atualizado às ${now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. Velocidade / rajada em km/h.`;
-    if ($('msg').textContent.startsWith('Não consegui baixar')) note('');
-  } catch (e) {
-    $('upd').textContent = '';
-    note('Não consegui baixar a previsão do vento (' + e.message + '). Confira a internet e toque em Atualizar.');
-  }
-}
-$('refresh').addEventListener('click', () => { if (pos) loadWind(); else note('Ainda esperando a localização.'); });
-$('useDecl').addEventListener('change', e => { useDecl = e.target.checked; try { localStorage.setItem('useDecl', useDecl ? '1' : '0'); } catch (x) {} renderHeading(); });
-setInterval(() => { if (pos && Date.now() - lastFetchAt > 10 * 60e3) loadWind(); }, 60e3);
-}
-</script>
+<script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<script src="wmm.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
