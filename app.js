@@ -370,8 +370,36 @@ function renderSun() {
   sunKey = '';
 }
 let sunKey = '';
+function ringSvg(c, R, P, fill) {
+  const f = n => n.toFixed(1);
+  let s = `<circle cx="${f(c.x)}" cy="${f(c.y)}" r="${f(R)}" fill="${fill}" stroke="#16303f" stroke-width="2" stroke-opacity=".6"/>`;
+  for (let a = 0; a < 360; a += 15) { const [x1, y1] = P(a, R), [x2, y2] = P(a, R - (a % 90 ? 6 : 12)); s += `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="#16303f" stroke-opacity=".7" stroke-width="${a % 90 ? 1 : 2}"/>`; }
+  for (const [a, t] of [[0, 'N'], [90, 'L'], [180, 'S'], [270, 'O']]) { const [x, y] = P(a, R + 16); s += `<text x="${f(x)}" y="${f(y)}" text-anchor="middle" dominant-baseline="central" font-size="16" fill="${a ? '#16303f' : '#e4002b'}">${t}</text>`; }
+  for (const [a, t] of [[45, 'NE'], [135, 'SE'], [225, 'SO'], [315, 'NO']]) { const [x, y] = P(a, R + 14); s += `<text x="${f(x)}" y="${f(y)}" text-anchor="middle" dominant-baseline="central" font-size="11" fill="#16303f">${t}</text>`; }
+  return s;
+}
+function drawWindRing() {
+  const svg = $('sunsvg'), W = svg.clientWidth, Hh = svg.clientHeight;
+  const c = map.project([focus.lon, focus.lat]), B = map.getBearing();
+  const d = point ? point.dir[hi] : null;
+  const key = ['w', Math.round(c.x), Math.round(c.y), B.toFixed(1), W, Hh, d, focus.lat, focus.lon].join('|');
+  if (key === sunKey) return; sunKey = key;
+  const R = Math.max(80, Math.min(W, Hh) * 0.36), f = n => n.toFixed(1);
+  const P = (az, r) => [c.x + r * Math.sin((az - B) * RAD), c.y - r * Math.cos((az - B) * RAD)];
+  let s = ringSvg(c, R, P, 'none');
+  if (d != null) {
+    const [tx, ty] = P(d, R - 4), [hx, hy] = P(d + 180, R - 26), [ax, ay] = P(d + 180, R - 2);
+    const [l1x, l1y] = P(d + 180 - 9, R - 30), [l2x, l2y] = P(d + 180 + 9, R - 30);
+    s += `<line x1="${f(tx)}" y1="${f(ty)}" x2="${f(hx)}" y2="${f(hy)}" stroke="#16303f" stroke-width="5" stroke-linecap="round" stroke-opacity=".85"/>`;
+    s += `<path d="M${f(ax)} ${f(ay)} L${f(l1x)} ${f(l1y)} L${f(l2x)} ${f(l2y)} Z" fill="#16303f" fill-opacity=".85"/>`;
+    s += `<circle cx="${f(tx)}" cy="${f(ty)}" r="15" fill="#16303f"/><text x="${f(tx)}" y="${f(ty)}" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#fff" style="stroke:none">DE</text>`;
+  }
+  svg.innerHTML = s;
+}
+
 function drawSun() {
-  if (mode !== 'sun' || !focus) return;
+  if (!focus) return;
+  if (mode !== 'sun') return drawWindRing();
   const svg = $('sunsvg'), W = svg.clientWidth, Hh = svg.clientHeight;
   const c = map.project([focus.lon, focus.lat]), B = map.getBearing();
   const m = tMin == null ? nowMin() : tMin;
@@ -380,10 +408,8 @@ function drawSun() {
   const di = dayInfo(focus.lat, focus.lon), R = Math.max(90, Math.min(W, Hh) * 0.4);
   const P = (az, r) => [c.x + r * Math.sin((az - B) * RAD), c.y - r * Math.cos((az - B) * RAD)];
   const f = n => n.toFixed(1);
-  let s = `<circle cx="${f(c.x)}" cy="${f(c.y)}" r="${f(R)}" fill="rgba(255,210,63,.12)" stroke="#16303f" stroke-width="2" stroke-opacity=".55"/>`;
+  let s = ringSvg(c, R, P, 'rgba(255,210,63,.12)');
   for (const a of [30, 60]) s += `<circle cx="${f(c.x)}" cy="${f(c.y)}" r="${f(R * (1 - a / 90))}" fill="none" stroke="#16303f" stroke-opacity=".25" stroke-dasharray="4 5"/>`;
-  for (let a = 0; a < 360; a += 15) { const [x1, y1] = P(a, R), [x2, y2] = P(a, R - (a % 90 ? 6 : 12)); s += `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="#16303f" stroke-opacity=".6" stroke-width="${a % 90 ? 1 : 2}"/>`; }
-  for (const [a, t] of [[0, 'N'], [90, 'L'], [180, 'S'], [270, 'O']]) { const [x, y] = P(a, R + 16); s += `<text x="${f(x)}" y="${f(y)}" text-anchor="middle" dominant-baseline="central" font-size="16" fill="${a ? '#16303f' : '#e4002b'}">${t}</text>`; }
   const ray = (ev, col, lab) => {
     if (!ev) return;
     const [x, y] = P(ev.az, R + 4), [lx, ly] = P(ev.az, R + 34);
@@ -444,7 +470,8 @@ function frame() {
     }
   }
   if (th != null && focus && focus.mine && performance.now() - lastSheet > 600) { lastSheet = performance.now(); if (mode === 'sun') renderSun(); else renderSheet(); }
-  if (mode === 'sun') { drawSun(); if (tMin == null && performance.now() - lastSheet > 30e3) { lastSheet = performance.now(); renderSun(); } }
+  drawSun();
+  if (mode === 'sun') { if (tMin == null && performance.now() - lastSheet > 30e3) { lastSheet = performance.now(); renderSun(); } }
   else stepParts();
   moving = false;
   requestAnimationFrame(frame);
@@ -527,6 +554,24 @@ function backToMe() {
   else if (focus && !focus.mine) focus.provisional = true;
 }
 setMode(mode);
+let mini = store.get('mini') === '1';
+function setMini(v) { mini = v; store.set('mini', v ? '1' : '0'); document.body.classList.toggle('mini', v); $('grab').setAttribute('aria-expanded', !v); setTimeout(() => map.resize(), 50); }
+$('grab').addEventListener('click', () => setMini(!mini));
+let ty0 = null;
+$('sheet').addEventListener('touchstart', e => { ty0 = e.target.closest('#hours,input,.stime') ? null : e.touches[0].clientY; }, { passive: true });
+$('sheet').addEventListener('touchend', e => { if (ty0 == null) return; const dy = e.changedTouches[0].clientY - ty0; ty0 = null; if (dy > 50 && !mini) setMini(true); else if (dy < -50 && mini) setMini(false); }, { passive: true });
+setMini(mini);
+function renderPeek() {
+  if (!focus) return;
+  let t = '';
+  if (mode === 'sun') {
+    const di = dayInfo(focus.lat, focus.lon), m = tMin == null ? nowMin() : tMin, p = sunPos(new Date(dayStart().valueOf() + m * 60e3), focus.lat, focus.lon);
+    t = `☀ ${p.alt > -0.833 ? `${Math.round(p.alt)}° · ${p16(p.az)}` : 'abaixo do horizonte'}  ·  nasce ${di.rise ? hm(di.rise.m) : '—'}  ·  põe ${di.set ? hm(di.set.m) : '—'}`;
+  } else if (point) t = `Vento de ${p16(point.dir[hi])} ${Math.round(point.dir[hi])}°  ·  ${fmt(point.spd[hi])} ${unit}  ·  ${hours[hi] ? hours[hi].slice(11, 13) + 'h' : ''}`;
+  else t = 'Carregando…';
+  $('peek').textContent = t;
+}
+setInterval(renderPeek, 1000);
 if (!isSecureContext) note('Abra esta página por https:// para usar GPS e bússola.');
 else note('Procurando sua localização…');
 locateMe();

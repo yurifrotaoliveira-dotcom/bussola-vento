@@ -32,7 +32,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #compass small{position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:700;background:var(--panel);border-radius:8px;padding:1px 7px;white-space:nowrap}
 #locate{top:112px}
 #enable{position:absolute;top:12px;left:12px;background:var(--acc);color:#fff;font-weight:700;border-radius:24px;padding:0 16px;min-height:44px;box-shadow:0 3px 10px rgba(0,0,0,.3)}
-#tip{position:absolute;left:50%;top:40%;transform:translate(-50%,-100%);background:var(--panel);border-radius:18px;padding:6px 14px;font-weight:700;font-size:16px;display:none;align-items:center;gap:8px;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.3);pointer-events:none}
+#tip{z-index:3;position:absolute;left:50%;top:40%;transform:translate(-50%,-100%);background:var(--panel);border-radius:18px;padding:6px 14px;font-weight:700;font-size:16px;display:none;align-items:center;gap:8px;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.3);pointer-events:none}
 #tip svg{width:20px;height:20px}
 .me{width:64px;height:64px;position:relative;pointer-events:none}
 .me .cone{position:absolute;inset:0;background:conic-gradient(from -30deg at 50% 50%,rgba(31,139,255,.45) 0 60deg,transparent 60deg);border-radius:50%;-webkit-mask:radial-gradient(circle,#000 0 70%,transparent 71%);mask:radial-gradient(circle,#000 0 70%,transparent 71%);display:none}
@@ -71,7 +71,10 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #modes button{min-height:30px;padding:0 12px;border-radius:13px;font-size:14px;font-weight:700;color:var(--mute)}
 #modes button[aria-selected=true]{background:var(--ink);color:var(--panel)}
 body.sun #bar,body.sun #unit,body.sun #heat,body.sun #parts,body.sun #tip{display:none!important}
-body:not(.sun) #sunsvg{display:none}
+#grab{display:block;width:100%;height:22px;margin:-10px 0 2px;padding:0}
+#grab span{display:block;width:44px;height:5px;border-radius:3px;background:#5d7a8c;margin:0 auto}
+#peek{display:none;font-size:15px;font-weight:700;padding:2px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.mini #peek{display:block}body.mini #full,body.mini #foot{display:none}
 #sunsvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 #sunsvg text{font-family:Archivo,system-ui,sans-serif;font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:3px}
 .srow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 8px}
@@ -122,6 +125,9 @@ body:not(.sun) #sunsvg{display:none}
     <div id="msg"></div>
   </div>
   <div id="sheet">
+    <button id="grab" aria-label="Recolher ou abrir o painel" aria-expanded="true"><span></span></button>
+    <div id="peek"></div>
+    <div id="full">
     <div id="where">
       <div><div id="coords">Procurando localização…</div><div id="place"></div></div>
       <button id="copy">Copiar</button>
@@ -153,11 +159,12 @@ body:not(.sun) #sunsvg{display:none}
         <b id="tLab">–</b>
       </div>
     </div>
+    </div>
     <div id="foot"><span id="upd"></span><span>Sol: cálculo local · Vento: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · Mapa: <a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="simples.html">versão simples</a></span></div>
   </div>
 </div>
 <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
 <script src="wmm.js"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
