@@ -418,7 +418,7 @@ function renderSeason() {
   const s = seasonAt(ref, focus.lat);
   const left = Math.ceil((s.end - ref) / 864e5);
   if (!$('seasonList').hidden) renderSeasonList(ref, focus.lat);
-  $('season').textContent = `${s.name} no Hemisfério ${s.south ? 'Sul' : 'Norte'} · de ${dmy(s.start)} a ${dmy(s.end)} (${left === 1 ? 'falta 1 dia' : `faltam ${left} dias`})`;
+  $('season').textContent = `${s.name} no Hemisfério ${s.south ? 'Sul' : 'Norte'} · de ${dmy(s.start)} a ${dmy(s.end)} (${left === 1 ? 'falta 1 dia' : `faltam ${left} dias`}) ${$('seasonList').hidden ? '▾' : '▴'}`;
 }
 $('season').addEventListener('click', () => { const l = $('seasonList'); l.hidden = !l.hidden; $('season').setAttribute('aria-expanded', !l.hidden); renderSeason(); });
 function renderSeasonList(ref, lat) {
@@ -646,10 +646,11 @@ function backToMe() {
 }
 setMode(mode);
 let mini = store.get('mini') === '1';
-function setMini(v) { mini = v; store.set('mini', v ? '1' : '0'); document.body.classList.toggle('mini', v); $('grab').setAttribute('aria-expanded', !v); setTimeout(() => map.resize(), 50); }
+function setMini(v) { mini = v; store.set('mini', v ? '1' : '0'); document.body.classList.toggle('mini', v); $('grab').setAttribute('aria-expanded', !v); $('grabTxt').textContent = v ? 'mostrar painel ▴' : 'ocultar painel ▾'; setTimeout(() => map.resize(), 50); }
 $('grab').addEventListener('click', () => setMini(!mini));
+$('peek').addEventListener('click', () => setMini(false));
 let ty0 = null;
-$('sheet').addEventListener('touchstart', e => { ty0 = e.target.closest('#hours,input,.stime') ? null : e.touches[0].clientY; }, { passive: true });
+$('sheet').addEventListener('touchstart', e => { ty0 = e.target.closest('#grab,#peek') ? e.touches[0].clientY : null; }, { passive: true });
 $('sheet').addEventListener('touchend', e => { if (ty0 == null) return; const dy = e.changedTouches[0].clientY - ty0; ty0 = null; if (dy > 50 && !mini) setMini(true); else if (dy < -50 && mini) setMini(false); }, { passive: true });
 setMini(mini);
 function renderPeek() {
