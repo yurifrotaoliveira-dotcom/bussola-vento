@@ -347,11 +347,11 @@ map.on('click', e => {
 });
 map.on('error', e => { if (e && e.error && /style|tiles/i.test(String(e.error.message))) note('O mapa não carregou. Confira a internet.'); });
 $('locate').addEventListener('click', () => {
-  if (!me) { note('Ainda esperando sua localização.'); return; }
-  if (pin) pin.remove();
-  track = true; focus = { lat: me.lat, lon: me.lon, mine: true };
-  map.easeTo({ center: [me.lon, me.lat], zoom: Math.max(map.getZoom(), 14), duration: 600 });
-  renderSheet(); loadPoint();
+  backToMe();
+  if (!me) { note('Procurando sua localização…'); locateMe(); return; }
+  map.easeTo({ center: [me.lon, me.lat], zoom: Math.max(map.getZoom(), zoomFor(me.acc)), duration: 600 });
+  centered = { ...me };
+  loadPoint();
 });
 
 /* ---------- GPS ---------- */
@@ -359,26 +359,55 @@ function km(a, b) {
   const r = Math.PI / 180, x = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2;
   return 12742 * Math.asin(Math.sqrt(x));
 }
-let lastLoad = null, lastLoadAt = 0, first = true;
+let lastLoad = null, lastLoadAt = 0, centered = null, watchId = null;
+function zoomFor(acc) { return acc > 3000 ? 12 : acc > 500 ? 14 : 16; }
 function onPos(p) {
-  me = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
+  const fix = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy || 9999, t: p.timestamp || Date.now() };
+  // ignora leitura mais imprecisa que a atual se a atual for recente
+  if (me && fix.acc > me.acc * 2 && fix.t - me.t < 60e3) return;
+  me = fix;
   store.set('lastPos', JSON.stringify({ lat: me.lat, lon: me.lon }));
   try { decl = window.declinacao(me.lat, me.lon); } catch (e) { decl = 0; }
   meMarker.setLngLat([me.lon, me.lat]).addTo(map);
-  if (first) { first = false; map.jumpTo({ center: [me.lon, me.lat], zoom: 14 }); }
-  else if (track) map.easeTo({ center: [me.lon, me.lat], duration: 500 });
-  if (!focus || focus.mine) {
+  if (!centered || (track && (centered.acc > 2 * me.acc + 20 || km(centered, me) > 0.03))) {
+    const z = (!centered || centered.acc > 2 * me.acc + 20) ? zoomFor(me.acc) : map.getZoom();
+    if (!centered) map.jumpTo({ center: [me.lon, me.lat], zoom: z });
+    else map.easeTo({ center: [me.lon, me.lat], zoom: z, duration: 500 });
+    centered = { ...me };
+    track = true;
+  }
+  if (!focus || focus.mine || focus.provisional) {
+    const wasMine = focus && focus.mine;
     focus = { lat: me.lat, lon: me.lon, mine: true };
     renderSheet();
-    if (!lastLoad || km(lastLoad, me) > 2 || Date.now() - lastLoadAt > 15 * 60e3) { lastLoad = { ...me }; lastLoadAt = Date.now(); loadPoint(); }
+    if (!wasMine || !lastLoad || km(lastLoad, me) > 2 || Date.now() - lastLoadAt > 15 * 60e3) { lastLoad = { ...me }; lastLoadAt = Date.now(); loadPoint(); }
   }
+  if ($('msg').textContent.startsWith('Procurando') || /localiza/.test($('msg').textContent)) note('');
 }
 function onPosErr(err) {
-  if (!focus) { const c = map.getCenter(); focus = { lat: c.lat, lon: c.lng, mine: false }; renderSheet(); loadPoint(); }
-  note({ 1: 'Sem permissão de localização. Libere nas configurações do navegador para este site, ou toque no mapa para ver o vento de um ponto.', 2: 'Não consegui obter sua localização. Confira se o GPS está ligado.', 3: 'A localização está demorando…' }[err.code] || err.message);
+  if (err.code === 3 && me) return;                // só demorou; já temos posição
+  if (!focus) { const c = map.getCenter(); focus = { lat: c.lat, lon: c.lng, mine: false, provisional: true }; renderSheet(); loadPoint(); }
+  note({ 1: 'Sem permissão de localização. Libere nas configurações do navegador para este site, ou toque no mapa para ver o vento de um ponto.', 2: 'Não consegui obter sua localização. Confira se o GPS está ligado.', 3: 'Procurando sua localização pelo GPS…' }[err.code] || err.message);
+}
+function locateMe() {
+  if (!('geolocation' in navigator)) return onPosErr({ code: 0, message: 'Este navegador não oferece localização.' });
+  // leitura rápida (pode vir da rede) e depois o GPS preciso, sem usar posição guardada
+  navigator.geolocation.getCurrentPosition(onPos, () => {}, { enableHighAccuracy: false, maximumAge: 60000, timeout: 8000 });
+  navigator.geolocation.getCurrentPosition(onPos, onPosErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+  if (watchId == null) watchId = navigator.geolocation.watchPosition(onPos, onPosErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 60000 });
+}
+function backToMe() {
+  if (pin) pin.remove();
+  track = true; centered = null;
+  if (me) { focus = { lat: me.lat, lon: me.lon, mine: true }; renderSheet(); }
+  else if (focus && !focus.mine) focus.provisional = true;
 }
 if (!isSecureContext) note('Abra esta página por https:// para usar GPS e bússola.');
-if ('geolocation' in navigator) navigator.geolocation.watchPosition(onPos, onPosErr, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
-else onPosErr({ code: 0, message: 'Este navegador não oferece localização.' });
+else note('Procurando sua localização…');
+locateMe();
+// ao voltar para o app (desbloquear o celular), localiza de novo e centraliza em você
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') { backToMe(); me = me && { ...me, acc: 1e9 }; locateMe(); }
+});
 setInterval(() => { if (focus && Date.now() - lastLoadAt > 15 * 60e3) { lastLoadAt = Date.now(); loadPoint(); loadGrid(true); } }, 60e3);
 }
