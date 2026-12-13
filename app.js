@@ -127,13 +127,14 @@ function nowIndex(times, offset) {
 }
 
 /* ---------- vento: ponto em foco ---------- */
+let pointSeq = 0;
 async function loadPoint() {
   if (!focus) return;
-  const f = focus;
+  const f = focus, seq = ++pointSeq;
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${f.lat.toFixed(4)}&longitude=${f.lon.toFixed(4)}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&forecast_days=3&timezone=auto&wind_speed_unit=kmh`;
     const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status);
-    const j = await r.json(); if (f !== focus) return;
+    const j = await r.json(); if (seq !== pointSeq) return;
     const h = j.hourly, start = nowIndex(h.time, j.utc_offset_seconds);
     const keep = hours[hi];
     hours = h.time.slice(start);
